@@ -3,7 +3,8 @@
 
 # Flex
 
-Adds: - a one-page-per exercise view of a workout plan. Each page displays the graph and the history for the exercise besides the fields to save a set.
+Adds: 
+- a one-page-per exercise view of a workout plan. Each page displays the graph and the history for the exercise besides the fields to save a set.
 - the option to have workouts until a specific time fall into the previous day.
 - improved curved graphs
 
