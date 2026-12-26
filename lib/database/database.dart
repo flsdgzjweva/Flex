@@ -296,6 +296,14 @@ Future<void> _backfillExerciseHistory(AppDatabase database) async {
   ],
 )
 class AppDatabase extends _$AppDatabase {
+  Future<int> getWorkoutDayStartMinutes() async {
+    final column = settings.workoutDayStartMinutes;
+    final query = selectOnly(settings)
+      ..addColumns([column])
+      ..limit(1);
+    return (await query.getSingleOrNull())?.read(column) ?? 0;
+  }
+
   Stream<Setting> watchSettings() => (select(settings)..limit(1)).watchSingle();
 
   /// Creates a database backed by the provided [executor].
@@ -1093,6 +1101,18 @@ class AppDatabase extends _$AppDatabase {
                 schema.settings.showChartGridlines,
               );
             },
+            from72To73: (Migrator m, Schema73 schema) async {
+              await m.addColumn(
+                schema.settings,
+                schema.settings.workoutDayStartMinutes,
+              );
+            },
+            from73To74: (Migrator m, Schema74 schema) async {
+              await m.addColumn(
+                schema.settings,
+                schema.settings.swipeWorkoutView,
+              );
+            },
           );
           await transaction(() async {
             await upgrade(m, from, to);
@@ -1114,5 +1134,5 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 72;
+  int get schemaVersion => 74;
 }

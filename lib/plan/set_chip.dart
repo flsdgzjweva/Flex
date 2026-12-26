@@ -12,6 +12,7 @@ class SetChip extends StatelessWidget {
   final int number;
   final bool best;
   final bool compact;
+  final bool dense;
 
   const SetChip({
     super.key,
@@ -21,6 +22,7 @@ class SetChip extends StatelessWidget {
     required this.number,
     required this.best,
     required this.compact,
+    this.dense = false,
   });
 
   String _value(BuildContext context) {
@@ -40,6 +42,9 @@ class SetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final verticalPadding = dense ? 3.0 : (compact ? 6.0 : 4.0);
+    final horizontalPadding = dense ? 5.0 : 8.0;
+    final historyIconSize = dense ? 11.0 : 13.0;
     return Card(
       margin: EdgeInsets.zero,
       child: InkWell(
@@ -56,46 +61,66 @@ class SetChip extends StatelessWidget {
         child: Stack(
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                12,
-                compact ? 10 : 8,
-                !previous ? 12 : 30,
-                compact ? 10 : 8,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                horizontalPadding,
+                verticalPadding,
+                previous && !dense
+                    ? horizontalPadding + historyIconSize + 3
+                    : horizontalPadding,
+                verticalPadding,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        context.l10n.setNumber(number),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      end: previous && dense ? historyIconSize + 3 : 0,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            context.l10n.setNumber(number),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: dense ? 10 : null,
+                              height: dense ? 1.2 : null,
+                            ),
+                          ),
                         ),
-                      ),
-                      if (best) ...[
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.star,
-                          size: 12,
-                          color: theme.colorScheme.primary,
-                        ),
+                        if (best) ...[
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.star,
+                            size: dense ? 10 : 12,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                  Text(_value(context), style: theme.textTheme.titleSmall),
+                  Text(
+                    _value(context),
+                    style: dense
+                        ? theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            height: 1.2,
+                            letterSpacing: 0,
+                          )
+                        : theme.textTheme.titleSmall,
+                  ),
                 ],
               ),
             ),
             if (previous)
-              Positioned(
-                top: compact ? 10 : 8,
-                right: 10,
+              PositionedDirectional(
+                top: verticalPadding,
+                end: horizontalPadding,
                 child: Icon(
                   Icons.history_rounded,
-                  size: 13,
+                  size: historyIconSize,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),

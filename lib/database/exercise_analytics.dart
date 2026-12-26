@@ -10,6 +10,7 @@ import 'package:flex/graph/cardio_data.dart';
 import 'package:flex/graph/graph_data.dart';
 import 'package:flex/graph/strength_data.dart';
 import 'package:flex/main.dart';
+import 'package:flex/workout_day.dart';
 
 class GraphExerciseSummary {
   GraphExerciseSummary({
@@ -63,10 +64,11 @@ _CategoryPeriod _categoryPeriodKey(
   String category,
   DateTime created,
   Period period,
-) => (category: category, start: _periodStart(created, period));
+  int startMinutes,
+) => (category: category, start: _periodStart(created, period, startMinutes));
 
-DateTime _periodStart(DateTime value, Period period) {
-  final date = value.toLocal();
+DateTime _periodStart(DateTime value, Period period, [int startMinutes = 0]) {
+  final date = workoutDay(value, startMinutes);
   return switch (period) {
     Period.day => DateTime(date.year, date.month, date.day),
     Period.month => DateTime(date.year, date.month),
@@ -82,6 +84,7 @@ DateTime _weekStart(DateTime date) {
 
 Future<({Set<_CategoryPeriod> keys, DateTime? cutoff})> _latestGlobalBuckets({
   required AppDatabase database,
+  required int startMinutes,
   required Period period,
   required DateTime? start,
   required DateTime? end,
@@ -130,10 +133,10 @@ Future<({Set<_CategoryPeriod> keys, DateTime? cutoff})> _latestGlobalBuckets({
     for (final row in rows) {
       final created = row.read(database.exerciseSets.timestamp)!;
       final category = row.read(database.categories.name)!;
-      final key = _categoryPeriodKey(category, created, period);
+      final key = _categoryPeriodKey(category, created, period, startMinutes);
       if (!keys.add(key)) continue;
 
-      final bucketStart = key.start;
+      final bucketStart = workoutDayStart(key.start, startMinutes);
       if (cutoff == null || bucketStart.isBefore(cutoff)) {
         cutoff = bucketStart;
       }
@@ -151,12 +154,16 @@ List<List<T>> _groupPeriods<T>(
   Iterable<T> rows,
   DateTime Function(T) timestamp,
   Period period,
-  int limit,
-) {
+  int limit, [
+  int startMinutes = 0,
+]) {
   final grouped = <DateTime, List<T>>{};
   for (final row in rows) {
     grouped
-        .putIfAbsent(_periodStart(timestamp(row), period), () => [])
+        .putIfAbsent(
+          _periodStart(timestamp(row), period, startMinutes),
+          () => [],
+        )
         .add(row);
   }
 
@@ -200,6 +207,7 @@ StrengthData _strengthBucket(
   required StrengthMetric metric,
   required String target,
   String? category,
+  DateTime? bucketDate,
 }) {
   late final ExerciseSetView representative;
   late final double value;
@@ -245,6 +253,7 @@ StrengthData _strengthBucket(
 
   return StrengthData(
     created: representative.created,
+    bucketDate: bucketDate,
     value: value,
     unit: target,
     reps: representative.reps,
@@ -309,20 +318,77 @@ List<GraphData> _exercisePoints(
   String target,
   Enum metric,
   Period period,
-  int limit,
-) => [
-  for (final group in _groupPeriods(sets, (set) => set.created, period, limit))
+  int limit, [
+  int startMinutes = 0,
+]) => [
+  for (final group in _groupPeriods(
+    sets,
+    (set) => set.created,
+    period,
+    limit,
+    startMinutes,
+  ))
     switch (metric) {
-      CardioMetric value => _cardioBucket(group, metric: value, target: target),
+      CardioMetric value => _cardioBucket(
+        group,
+        metric: value,
+        target: target,
+        bucketDate: startMinutes == 0
+            ? null
+            : _periodStart(group.first.created, period, startMinutes),
+      ),
       StrengthMetric value => _strengthBucket(
         group,
         metric: value,
         target: target,
         category: group.first.category,
+        bucketDate: startMinutes == 0
+            ? null
+            : _periodStart(group.first.created, period, startMinutes),
       ),
       _ => throw ArgumentError.value(metric, 'metric'),
     },
 ];
+
+typedef WorkoutStrengthPoint = ({
+  DateTime date,
+  double volume,
+  double oneRepMax,
+});
+
+Stream<List<WorkoutStrengthPoint>> watchWorkoutStrengthProgress({
+  required String name,
+  required String target,
+  required Period period,
+  required int limit,
+}) => _exerciseSeriesQuery(name: name, cardio: false, start: null, end: null)
+    .watch()
+    .asyncMap((sets) async {
+      final minutes = await db.getWorkoutDayStartMinutes();
+      final groups = _groupPeriods(
+        sets,
+        (set) => set.created,
+        period,
+        limit,
+        minutes,
+      );
+      return [
+        for (final group in groups)
+          (
+            date: _periodStart(group.first.created, period, minutes),
+            volume: _strengthBucket(
+              group,
+              metric: StrengthMetric.volume,
+              target: target,
+            ).value,
+            oneRepMax: _strengthBucket(
+              group,
+              metric: StrengthMetric.oneRepMax,
+              target: target,
+            ).value,
+          ),
+      ];
+    });
 
 Future<List<StrengthData>> getStrengthData({
   required String target,
@@ -345,6 +411,7 @@ Future<List<StrengthData>> getStrengthData({
     metric,
     period,
     limit,
+    await db.getWorkoutDayStartMinutes(),
   ).cast<StrengthData>();
 }
 
@@ -361,6 +428,7 @@ CardioData _cardioBucket(
   List<ExerciseSetView> sets, {
   required CardioMetric metric,
   required String target,
+  DateTime? bucketDate,
 }) {
   final representative = _latest(sets);
   final duration = sets.fold<double>(0, (sum, set) => sum + set.duration);
@@ -381,6 +449,7 @@ CardioData _cardioBucket(
 
   return CardioData(
     created: representative.created,
+    bucketDate: bucketDate,
     value: double.parse(value.toStringAsFixed(2)),
     unit: target,
   );
@@ -407,6 +476,7 @@ Future<List<CardioData>> getCardioData({
     metric,
     period,
     limit,
+    await db.getWorkoutDayStartMinutes(),
   ).cast<CardioData>();
 }
 
@@ -420,8 +490,10 @@ Future<List<StrengthData>> getGlobalData({
   required int limit,
 }) async {
   final source = database ?? db;
+  final startMinutes = await source.getWorkoutDayStartMinutes();
   final window = await _latestGlobalBuckets(
     database: source,
+    startMinutes: startMinutes,
     period: period,
     start: start,
     end: end,
@@ -442,27 +514,26 @@ Future<List<StrengthData>> getGlobalData({
   for (final set in allSets) {
     final category = set.category;
     if (category == null) continue;
-    final key = _categoryPeriodKey(category, set.created, period);
+    final key = _categoryPeriodKey(category, set.created, period, startMinutes);
     if (!window.keys.contains(key)) continue;
     buckets.putIfAbsent(key, () => []).add(set);
   }
 
-  final groups = buckets.values.toList();
+  final groups = buckets.entries.toList();
   for (final group in groups) {
-    group.sort((a, b) => a.created.compareTo(b.created));
+    group.value.sort((a, b) => a.created.compareTo(b.created));
   }
-  groups.sort((a, b) => b.last.created.compareTo(a.last.created));
-
-  return groups.reversed
-      .map(
-        (group) => _strengthBucket(
-          group,
-          metric: metric,
-          target: target,
-          category: group.first.category,
-        ),
-      )
-      .toList();
+  groups.sort((a, b) => a.value.last.created.compareTo(b.value.last.created));
+  return [
+    for (final group in groups)
+      _strengthBucket(
+        group.value,
+        metric: metric,
+        target: target,
+        category: group.key.category,
+        bucketDate: group.key.start,
+      ),
+  ];
 }
 
 int _previewStart() => DateTime(0).millisecondsSinceEpoch ~/ 1000;
@@ -477,11 +548,11 @@ int _previewEnd() =>
 DateTime _timestampDate(int seconds) =>
     DateTime.fromMillisecondsSinceEpoch(seconds * 1000).toLocal();
 
-bool _hasPreviewDays(int? first, int? last) =>
+bool _hasPreviewDays(int? first, int? last, int startMinutes) =>
     first != null &&
     last != null &&
-    _periodStart(_timestampDate(first), Period.day) !=
-        _periodStart(_timestampDate(last), Period.day);
+    _periodStart(_timestampDate(first), Period.day, startMinutes) !=
+        _periodStart(_timestampDate(last), Period.day, startMinutes);
 
 Stream<List<GraphExerciseSummary>> watchGraphs() {
   final start = _previewStart();
@@ -565,11 +636,13 @@ Stream<List<GraphExerciseSummary>> watchGraphs() {
           db.categories,
           db.exerciseSets,
           db.bodyWeights,
+          db.settings,
         },
       )
       .watch()
-      .map(
-        (results) => results.map((result) {
+      .asyncMap((results) async {
+        final startMinutes = await db.getWorkoutDayStartMinutes();
+        return results.map((result) {
           final unit = result.read<String>('unit');
           final timestamp = result.readNullable<int>('timestamp');
           return GraphExerciseSummary(
@@ -579,6 +652,7 @@ Stream<List<GraphExerciseSummary>> watchGraphs() {
             hasPreview: _hasPreviewDays(
               result.readNullable<int>('first_preview_timestamp'),
               result.readNullable<int>('last_preview_timestamp'),
+              result.read<int>('body_weight') != 0 ? 0 : startMinutes,
             ),
             name: result.read<String>('name'),
             unit: unit,
@@ -598,8 +672,8 @@ Stream<List<GraphExerciseSummary>> watchGraphs() {
             image: result.readNullable<String>('image'),
             category: result.readNullable<String>('category'),
           );
-        }).toList(),
-      );
+        }).toList();
+      });
 }
 
 Future<List<ExerciseSetView>> getBodyWeightGraphHistory({
@@ -636,6 +710,9 @@ Future<List<QueryRow>> _recentPreviewRows(
   final days = <DateTime>{};
   (int, int)? cursor;
   final bodyWeight = summary.bodyWeight;
+  final startMinutes = bodyWeight
+      ? 0
+      : await database.getWorkoutDayStartMinutes();
   while (true) {
     final page = await database
         .customSelect(
@@ -663,7 +740,11 @@ Future<List<QueryRow>> _recentPreviewRows(
         .get();
     for (final row in page) {
       final timestamp = row.read<int>('timestamp');
-      final day = _periodStart(_timestampDate(timestamp), Period.day);
+      final day = _periodStart(
+        _timestampDate(timestamp),
+        Period.day,
+        startMinutes,
+      );
       if (days.add(day) && days.length > limit) {
         return rows.reversed.toList();
       }
@@ -693,6 +774,7 @@ Stream<List<GraphData>> watchInitialGraphData(GraphExerciseSummary summary) {
             database.bodyWeights
           else
             database.exerciseSets,
+          database.settings,
         },
       )
       .watch()
@@ -747,6 +829,7 @@ Stream<List<GraphData>> watchInitialGraphData(GraphExerciseSummary summary) {
             metric,
             Period.day,
             limit,
+            await database.getWorkoutDayStartMinutes(),
           );
         }),
       );
@@ -782,8 +865,15 @@ Stream<List<GraphData>> watchExerciseGraphData({
         cardio: metric is CardioMetric,
         start: start,
         end: end,
-      ).watch().map(
-        (sets) => _exercisePoints(sets, target, metric, period, limit),
+      ).watch().asyncMap(
+        (sets) async => _exercisePoints(
+          sets,
+          target,
+          metric,
+          period,
+          limit,
+          await db.getWorkoutDayStartMinutes(),
+        ),
       );
 
 Stream<({List<StrengthData> data, List<String> categories})> watchGlobalData({
@@ -801,6 +891,7 @@ Stream<({List<StrengthData> data, List<String> categories})> watchGlobalData({
         database.exerciseSets,
         database.exercises,
         database.categories,
+        database.settings,
       },
     )
     .watch()
@@ -815,11 +906,13 @@ Stream<({List<StrengthData> data, List<String> categories})> watchGlobalData({
           end: end,
           limit: limit,
         );
-        final categories =
-            await (database.categories.select()
-                  ..orderBy([(row) => OrderingTerm.asc(row.name)]))
-                .map((row) => row.name)
-                .get();
+        final categories = await graphCategories(
+          database,
+        ).map((row) => row.name).get();
         return (data: data, categories: categories);
       }),
     );
+
+Selectable<Category> graphCategories(AppDatabase database) =>
+    database.categories.select()
+      ..orderBy([(row) => OrderingTerm.asc(row.name)]);

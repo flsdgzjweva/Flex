@@ -6,27 +6,27 @@ import 'package:flex/sets/history_day.dart';
 import 'package:flex/sets/history_day_group.dart';
 import 'package:flex/sets/history_page_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flex/workout_day.dart';
 
 export 'package:flex/sets/history_day.dart';
 export 'package:flex/sets/history_day_group.dart';
 export 'package:flex/sets/history_grouping_cache.dart';
 
-List<HistoryDayGroup> getHistoryDayGroups(List<ExerciseSetView> exerciseSets) {
+List<HistoryDayGroup> getHistoryDayGroups(
+  List<ExerciseSetView> exerciseSets, {
+  int startMinutes = 0,
+}) {
   final groups = <HistoryDayGroup>[];
-  int? lastDayKey;
+  DateTime? lastDay;
   HistoryDayGroup? group;
   Map<String, HistoryDay>? exercises;
   for (final exerciseSet in exerciseSets) {
-    final created = exerciseSet.created;
-    final dayKey = created.year * 512 + created.month * 32 + created.day;
-    if (dayKey != lastDayKey) {
-      group = HistoryDayGroup(
-        day: DateTime(created.year, created.month, created.day),
-        exercises: [],
-      );
+    final day = workoutDay(exerciseSet.created, startMinutes);
+    if (day != lastDay) {
+      group = HistoryDayGroup(day: day, exercises: []);
       groups.add(group);
       exercises = HashMap<String, HistoryDay>();
-      lastDayKey = dayKey;
+      lastDay = day;
     }
     final name = exerciseSet.name;
     var exercise = exercises![name];

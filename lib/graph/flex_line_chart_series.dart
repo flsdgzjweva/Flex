@@ -6,10 +6,12 @@ class FlexLineChartSeries {
   final List<FlexLineChartPoint> points;
   final Color color;
   final String name;
+  final bool useRightAxis;
 
   const FlexLineChartSeries({
     required this.points,
     required this.color,
     this.name = '',
+    this.useRightAxis = false,
   });
 }

@@ -199,6 +199,9 @@ class App extends StatelessWidget {
                         ? (darkDynamic ?? darkScheme)
                         : darkScheme)
                     .copyWith(surface: amoledDark ? Colors.black : null),
+            appBarTheme: amoledDark
+                ? const AppBarThemeData(surfaceTintColor: Colors.transparent)
+                : null,
             fontFamily: 'Manrope',
             useMaterial3: true,
             sliderTheme: _sliderTheme,

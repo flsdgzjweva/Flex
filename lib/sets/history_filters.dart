@@ -2,6 +2,8 @@ import 'package:flex/database/database.dart';
 import 'package:flex/database/exercise_set_repository.dart';
 import 'package:flex/utils.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:flex/workout_day.dart';
 
 class HistoryFilters {
   final repsGt = TextEditingController();
@@ -41,16 +43,26 @@ class HistoryFilters {
     BuildContext context, {
     required String search,
     int? limit,
-  }) => ExerciseSetQuery(
-    database,
-    search: search,
-    category: category,
-    startDate: startDate,
-    endDate: endDate,
-    repsGt: parseDisplayNumber(context, repsGt.text),
-    repsLt: parseDisplayNumber(context, repsLt.text),
-    weightGt: parseDisplayNumber(context, weightGt.text),
-    weightLt: parseDisplayNumber(context, weightLt.text),
-    limit: limit,
-  );
+  }) {
+    final minutes = context.read<Setting>().workoutDayStartMinutes;
+    final first = startDate;
+    final last = endDate;
+    return ExerciseSetQuery(
+      database,
+      search: search,
+      category: category,
+      startDate: first == null ? null : workoutDayStart(first, minutes),
+      endDateExclusive: last == null
+          ? null
+          : workoutDayStart(
+              DateTime(last.year, last.month, last.day + 1),
+              minutes,
+            ),
+      repsGt: parseDisplayNumber(context, repsGt.text),
+      repsLt: parseDisplayNumber(context, repsLt.text),
+      weightGt: parseDisplayNumber(context, weightGt.text),
+      weightLt: parseDisplayNumber(context, weightLt.text),
+      limit: limit,
+    );
+  }
 }

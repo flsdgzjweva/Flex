@@ -162,6 +162,8 @@ void main() {
           'seed_color': 0xFF673AB7,
           'fill_chart_area': 1,
           'show_chart_gridlines': 0,
+          'workout_day_start_minutes': 0,
+          'swipe_workout_view': 0,
         },
     ],
   };

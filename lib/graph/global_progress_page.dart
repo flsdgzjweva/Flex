@@ -5,7 +5,7 @@ import 'package:flex/bottom_nav.dart';
 import 'package:flex/constants.dart';
 import 'package:flex/database/exercise_analytics.dart';
 import 'package:flex/empty_state.dart';
-import 'package:flex/graph/flex_line_chart.dart';
+import 'package:flex/graph/global_progress_chart.dart';
 import 'package:flex/graph/graph_options_controls.dart';
 import 'package:flex/graph/graph_filter_state.dart';
 import 'package:flex/graph/graph_period_picker.dart';
@@ -25,12 +25,14 @@ class GlobalProgressPage extends StatefulWidget {
 }
 
 class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
-  StrengthMetric metric = StrengthMetric.bestWeight;
-  late Stream<({List<StrengthData> data, List<String> categories})> _data;
+  StrengthMetric? _manualMetric;
+  StrengthMetric? _resolvedMetric;
+  StrengthMetric get metric => _resolvedMetric!;
+  late Stream<GlobalProgressData> _data;
   Period period = Period.day;
 
   @override
-  int limit = 100;
+  int limit = globalProgressLimit;
 
   @override
   void onLimitChanged(int value) => limit = value;
@@ -38,7 +40,25 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
   @override
   void initState() {
     super.initState();
-    targetUnit = 'kg';
+    targetUnit = globalProgressUnit;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settings = context.watch<Setting>();
+    final selected = _manualMetric;
+    final resolved =
+        selected != null &&
+            (settings.showBodyWeight ||
+                selected != StrengthMetric.relativeStrength)
+        ? selected
+        : strengthMetricFor(
+            settings.defaultGraphMetric,
+            showBodyWeight: settings.showBodyWeight,
+          );
+    if (resolved == _resolvedMetric) return;
+    _resolvedMetric = resolved;
     setData();
   }
 
@@ -53,19 +73,6 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
       end: end,
       limit: limit,
     );
-  }
-
-  List<Color> generateChartColors(BuildContext context, int count) {
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final List<double> hueValues = List.generate(
-      count,
-      (index) => (index * (360 / count)) % 360,
-    );
-
-    return hueValues.map((hue) {
-      return HSLColor.fromAHSL(1.0, hue, 0.65, isDark ? 0.7 : 0.5).toColor();
-    }).toList();
   }
 
   @override
@@ -87,43 +94,11 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
   ) {
     final settings = context.watch<Setting>();
 
-    final chartColors = generateChartColors(context, categories.length);
-    final allDates = data.map((d) => d.created).toSet().toList()..sort();
-    final dateToXMap = <DateTime, int>{};
-    for (var i = 0; i < allDates.length; i++) {
-      dateToXMap[allDates[i]] = i;
-    }
-
-    final dataByCategory = groupStrengthDataByCategory(data);
-    final chartSeries = <FlexLineChartSeries>[];
-    for (var index = 0; index < categories.length; index++) {
-      final category = categories[index];
-      final categoryData = dataByCategory[category] ?? const <StrengthData>[];
-      chartSeries.add(
-        FlexLineChartSeries(
-          name: category,
-          color: chartColors[index],
-          points: [
-            for (final row in categoryData)
-              FlexLineChartPoint(
-                dateToXMap[row.created]!.toDouble(),
-                row.value,
-                column: dateToXMap[row.created],
-              ),
-          ],
-        ),
-      );
-    }
-
-    final tooltipData = indexStrengthDataByCategoryAndDate(data);
-    final lineChart = FlexGroupedLineChart(
-      series: chartSeries,
-      xLabels: [
-        for (final date in allDates)
-          formatDisplayDate(context, date, settings.shortDateFormat),
-      ],
-      tooltipText: (seriesIndex, xIndex) =>
-          tooltipText(seriesIndex, xIndex, allDates, categories, tooltipData),
+    final lineChart = globalProgressChart(
+      context,
+      (data: data, categories: categories),
+      metric: metric,
+      dateFormat: settings.shortDateFormat,
     );
 
     final desktop = isDesktopLayout(context);
@@ -162,10 +137,11 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
           )
           .toList(),
       onChanged: (value) {
+        if (value == null) return;
         setState(() {
-          metric = value!;
+          _manualMetric = _resolvedMetric = value;
+          setData();
         });
-        setData();
       },
     );
     final periodSelector = GraphPeriodPicker(
@@ -239,7 +215,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                     Text(
                       formatDisplayDate(
                         context,
-                        data.first.created,
+                        data.first.displayDate,
                         settings.shortDateFormat,
                       ),
                     ),
@@ -247,7 +223,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                       Text(
                         formatDisplayDate(
                           context,
-                          data[data.length ~/ 2].created,
+                          data[data.length ~/ 2].displayDate,
                           settings.shortDateFormat,
                         ),
                       ),
@@ -255,7 +231,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                       Text(
                         formatDisplayDate(
                           context,
-                          data.last.created,
+                          data.last.displayDate,
                           settings.shortDateFormat,
                         ),
                       ),
@@ -271,9 +247,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                     spacing: 8.0,
                     runSpacing: 4.0,
                     alignment: WrapAlignment.center,
-                    children: chartColors
-                        .asMap()
-                        .entries
+                    children: lineChart.series
                         .map(
                           (entry) => SizedBox(
                             width: desktop ? 120 : 100,
@@ -284,13 +258,13 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                                 children: [
                                   Icon(
                                     Icons.radio_button_checked,
-                                    color: entry.value,
+                                    color: entry.color,
                                     size: 18,
                                   ),
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
-                                      categories[entry.key],
+                                      entry.name,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
@@ -319,41 +293,4 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
       context.read<Setting>().showUnits
       ? strengthUnitMenuItems(context.l10n)
       : const [];
-
-  String tooltipText(
-    int seriesIndex,
-    int xIndex,
-    List<DateTime> allDates,
-    List<String> categories,
-    Map<StrengthDataLookupKey, StrengthData> tooltipData,
-  ) {
-    if (seriesIndex < 0 ||
-        seriesIndex >= categories.length ||
-        xIndex < 0 ||
-        xIndex >= allDates.length) {
-      return '';
-    }
-
-    final category = categories[seriesIndex];
-    final touchedDate = allDates[xIndex];
-    final row = tooltipData[(category: category, created: touchedDate)];
-    if (row == null) return '';
-    final formattedValue = formatDisplayNumber(
-      context,
-      row.value,
-      minDigits: 2,
-    );
-    final displayUnit = displayMeasurementUnit(context.l10n, targetUnit);
-
-    switch (metric) {
-      case StrengthMetric.bestReps:
-      case StrengthMetric.relativeStrength:
-        return formattedValue;
-      case StrengthMetric.volume:
-      case StrengthMetric.oneRepMax:
-        return "$formattedValue$displayUnit";
-      case StrengthMetric.bestWeight:
-        return "${formatDisplayNumber(context, row.reps, maxDigits: 0)} × $formattedValue$displayUnit";
-    }
-  }
 }

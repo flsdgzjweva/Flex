@@ -25,6 +25,7 @@ class FlexLineChartRenderer extends ChartRenderer
   final List<LineChartAxisLabel> xLabels;
   final int? uniformXCount;
   final Color axisLabelColor;
+  final (double, double, double)? rightAxis;
 
   const FlexLineChartRenderer({
     required this.series,
@@ -41,6 +42,7 @@ class FlexLineChartRenderer extends ChartRenderer
     required this.uniformXCount,
     required this.axisLabelColor,
     this.trendSeries,
+    this.rightAxis,
   });
 
   factory FlexLineChartRenderer.fromSettings({
@@ -54,9 +56,17 @@ class FlexLineChartRenderer extends ChartRenderer
     required Color axisLabelColor,
   }) {
     final (minY, maxY, yStep) = calculateFlexChartYAxis([
-      for (final line in series) ...line.points,
+      for (final line in series)
+        if (!line.useRightAxis) ...line.points,
     ]);
+    final rightPoints = [
+      for (final line in series)
+        if (line.useRightAxis) ...line.points,
+    ];
     return FlexLineChartRenderer(
+      rightAxis: rightPoints.isEmpty
+          ? null
+          : calculateFlexChartYAxis(rightPoints),
       series: series,
       trendSeries: trendSeries,
       minY: minY,
@@ -83,7 +93,7 @@ class FlexLineChartRenderer extends ChartRenderer
       size,
       left: left,
       top: flexChartChartTopInset,
-      right: 8,
+      right: rightAxis == null ? 8 : 48,
       bottom: bottom,
     );
   }
@@ -127,42 +137,81 @@ class FlexLineChartRenderer extends ChartRenderer
         bounds.width * (point.x - xBounds.$1) / (xBounds.$2 - xBounds.$1);
   }
 
-  double _yForValue(double value, ChartBounds bounds) {
-    final span = maxY - minY;
+  double _yForValue(
+    double value,
+    ChartBounds bounds, {
+    bool useRightAxis = false,
+  }) {
+    final (lower, upper, _) = useRightAxis && rightAxis != null
+        ? rightAxis!
+        : (minY, maxY, yStep);
+    final span = upper - lower;
     if (span == 0) return bounds.bottom;
-    return bounds.bottom - (value - minY) / span * bounds.height;
+    return bounds.bottom - (value - lower) / span * bounds.height;
   }
 
   List<Offset> _pixelPoints(FlexLineChartSeries line, ChartBounds bounds) => [
     for (var i = 0; i < line.points.length; i++)
       Offset(
         _xForPoint(line.points[i], i, bounds),
-        _yForValue(line.points[i].y, bounds),
+        _yForValue(line.points[i].y, bounds, useRightAxis: line.useRightAxis),
       ),
   ];
 
-  Path _linePath(List<Offset> points) {
-    if (!curveLines || points.length < 3) return polylinePath(points);
+  double _slope(Offset from, Offset to) {
+    final width = to.dx - from.dx;
+    return width <= 0 ? 0 : (to.dy - from.dy) / width;
+  }
 
+  Path _linePath(List<Offset> points) {
     final tension = curveSmoothness.clamp(0.0, 1.0);
-    if ((tension - 0.35).abs() < 0.001) return smoothPath(points);
+    if (!curveLines || tension == 0 || points.length < 3) {
+      return polylinePath(points);
+    }
+
+    final slopes = [
+      for (var i = 1; i < points.length; i++) _slope(points[i - 1], points[i]),
+    ];
+    double tangent(int index) {
+      if (index == 0) return slopes.first;
+      if (index == points.length - 1) return slopes.last;
+      final before = slopes[index - 1];
+      final after = slopes[index];
+      if (before == 0 || after == 0 || before.sign != after.sign) return 0;
+      final leftWidth = points[index].dx - points[index - 1].dx;
+      final rightWidth = points[index + 1].dx - points[index].dx;
+      final leftWeight = 2 * rightWidth + leftWidth;
+      final rightWeight = rightWidth + 2 * leftWidth;
+      return (leftWeight + rightWeight) /
+          (leftWeight / before + rightWeight / after);
+    }
 
     final path = Path()..moveTo(points.first.dx, points.first.dy);
-    final controlScale = tension / 2.1;
-    for (var i = 0; i < points.length - 1; i++) {
-      final p0 = points[i == 0 ? i : i - 1];
-      final p1 = points[i];
-      final p2 = points[i + 1];
-      final p3 = points[i + 2 >= points.length ? i + 1 : i + 2];
-      final c1 = Offset(
-        p1.dx + (p2.dx - p0.dx) * controlScale,
-        p1.dy + (p2.dy - p0.dy) * controlScale,
+    for (var i = 0; i < slopes.length; i++) {
+      final start = points[i];
+      final end = points[i + 1];
+      if (slopes[i] == 0 || end.dx <= start.dx) {
+        path.lineTo(end.dx, end.dy);
+        continue;
+      }
+      final handle = (end.dx - start.dx) * (0.12 + 0.20 * tension);
+      var startRise = tangent(i) * handle;
+      var endRise = tangent(i + 1) * handle;
+      final totalRise = startRise.abs() + endRise.abs();
+      final rise = (end.dy - start.dy).abs();
+      // Ordered controls keep the curve inside the segment's values.
+      if (totalRise > rise) {
+        startRise *= rise / totalRise;
+        endRise *= rise / totalRise;
+      }
+      path.cubicTo(
+        start.dx + handle,
+        start.dy + startRise,
+        end.dx - handle,
+        end.dy - endRise,
+        end.dx,
+        end.dy,
       );
-      final c2 = Offset(
-        p2.dx - (p3.dx - p1.dx) * controlScale,
-        p2.dy - (p3.dy - p1.dy) * controlScale,
-      );
-      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
     }
     return path;
   }
@@ -175,7 +224,12 @@ class FlexLineChartRenderer extends ChartRenderer
     required double progress,
   }) {
     final points = _pixelPoints(line, bounds);
-    if (points.length < 2) return;
+    if (points.length < 2) {
+      if (points.isNotEmpty && rightAxis != null) {
+        canvas.drawCircle(points.single, 3, Paint()..color = line.color);
+      }
+      return;
+    }
 
     final path = _linePath(points);
     final metrics = path.computeMetrics().toList();
@@ -186,6 +240,11 @@ class FlexLineChartRenderer extends ChartRenderer
         metric.extractPath(0, metric.length * clamped),
         Offset.zero,
       );
+    }
+
+    if (line.useRightAxis) {
+      _drawDashedLine(canvas, drawn, line.color);
+      return;
     }
 
     if (fill && fillChartArea) {
@@ -225,9 +284,12 @@ class FlexLineChartRenderer extends ChartRenderer
   ) {
     final points = _pixelPoints(trend, bounds);
     if (points.length < 2) return;
-    final path = polylinePath(points);
+    _drawDashedLine(canvas, polylinePath(points), trend.color);
+  }
+
+  void _drawDashedLine(Canvas canvas, Path path, Color color) {
     final paint = Paint()
-      ..color = trend.color
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
@@ -243,23 +305,42 @@ class FlexLineChartRenderer extends ChartRenderer
     }
   }
 
+  void _drawYAxis(
+    Canvas canvas,
+    ChartBounds bounds,
+    (double, double, double) axis,
+    Color color, {
+    bool right = false,
+  }) {
+    final (lower, upper, step) = axis;
+    final count = ((upper - lower) / step).round();
+    for (var i = 0; i <= count; i++) {
+      final value = lower + step * i;
+      drawChartText(
+        canvas,
+        ChartFormatting.format(value),
+        Offset(
+          right ? bounds.right + 7 : bounds.left - 7,
+          _yForValue(value, bounds, useRightAxis: right),
+        ),
+        color: color,
+        fontSize: flexChartLabelSize,
+        weight: flexChartLabelWeight,
+        h: right ? HAlign.start : HAlign.end,
+        v: VAlign.center,
+      );
+    }
+  }
+
   void _drawAxes(Canvas canvas, ChartBounds bounds) {
+    final secondary = rightAxis;
     if (showLeftLabels) {
-      final tickCount = ((maxY - minY) / yStep).round();
-      for (var i = 0; i <= tickCount; i++) {
-        final value = minY + yStep * i;
-        final y = _yForValue(value, bounds);
-        drawChartText(
-          canvas,
-          ChartFormatting.format(value),
-          Offset(bounds.left - 7, y),
-          color: axisLabelColor,
-          fontSize: flexChartLabelSize,
-          weight: flexChartLabelWeight,
-          h: HAlign.end,
-          v: VAlign.center,
-        );
-      }
+      final color = secondary == null ? axisLabelColor : series.first.color;
+      _drawYAxis(canvas, bounds, (minY, maxY, yStep), color);
+    }
+    if (secondary != null) {
+      final color = series.firstWhere((line) => line.useRightAxis).color;
+      _drawYAxis(canvas, bounds, secondary, color, right: true);
     }
 
     if (!bottomLabels || xLabels.isEmpty) return;
@@ -326,7 +407,13 @@ class FlexLineChartRenderer extends ChartRenderer
     );
 
     for (var i = 0; i < series.length; i++) {
-      _drawSeries(canvas, bounds, series[i], fill: true, progress: progress);
+      _drawSeries(
+        canvas,
+        bounds,
+        series[i],
+        fill: !series[i].useRightAxis,
+        progress: progress,
+      );
     }
 
     final trend = trendSeries;
@@ -386,7 +473,7 @@ class FlexLineChartRenderer extends ChartRenderer
             value: point.y,
             center: Offset(
               _xForPoint(point, pointIndex, bounds),
-              _yForValue(point.y, bounds),
+              _yForValue(point.y, bounds, useRightAxis: line.useRightAxis),
             ),
             region: hitRegions[index],
             color: line.color,

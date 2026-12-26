@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:flex/database/database.dart';
 import 'package:flex/database/exercise_set_repository.dart';
 import 'package:flex/plan/workout_sessions.dart';
+import 'package:flex/workout_day.dart';
 
 class StartPlanData {
   const StartPlanData({
@@ -27,18 +28,23 @@ Stream<StartPlanData> watchStartPlanData(
   AppDatabase database,
   int planId, {
   DateTime? now,
+  bool resumeCompleted = false,
 }) async* {
-  final workout = await resumeOrStartWorkout(database, planId, now: now);
-  final localNow = now?.toLocal();
-  final cutoff = localNow == null
-      ? "CAST(strftime('%s', date('now', 'localtime'), 'utc') AS INTEGER)"
-      : (DateTime(
-                  localNow.year,
-                  localNow.month,
-                  localNow.day,
-                ).millisecondsSinceEpoch ~/
-                1000)
-            .toString();
+  final workout = await resumeOrStartWorkout(
+    database,
+    planId,
+    now: now,
+    resumeCompleted: resumeCompleted,
+  );
+  const minutes = '(SELECT workout_day_start_minutes FROM settings LIMIT 1)';
+  String boundary(String day) =>
+      "CAST(strftime('%s', $day, printf('+%d minutes', $minutes), 'utc') AS INTEGER)";
+  String dayFor(String time) =>
+      "date($time, 'unixepoch', 'localtime', printf('-%d minutes', $minutes))";
+  final currentTime = now == null
+      ? "CAST(strftime('%s','now') AS INTEGER)"
+      : (now.millisecondsSinceEpoch ~/ 1000).toString();
+  final cutoff = boundary(dayFor(currentTime));
   const defaultId = CustomExpression<int>('''COALESCE(
     (SELECT s.id FROM exercise_sets s
       JOIN workouts w ON w.id = s.workout_id
@@ -49,7 +55,7 @@ Stream<StartPlanData> watchStartPlanData(
       ORDER BY s.timestamp DESC, s.id DESC LIMIT 1)
   )''');
   final previousDay = CustomExpression<String>('''(
-    SELECT date(MAX(s.timestamp), 'unixepoch', 'localtime')
+    SELECT ${dayFor('MAX(s.timestamp)')}
     FROM exercise_sets s WHERE s.exercise_id = exercises.id
       AND s.timestamp < $cutoff
   )''');
@@ -80,8 +86,8 @@ Stream<StartPlanData> watchStartPlanData(
                 UNION
                 SELECT s.id FROM exercise_sets s
                 WHERE s.exercise_id = exercises.id
-                  AND s.timestamp >= CAST(strftime('%s', ${previousDay.content}, 'utc') AS INTEGER)
-                  AND s.timestamp < CAST(strftime('%s', date(${previousDay.content}, '+1 day'), 'utc') AS INTEGER)
+                  AND s.timestamp >= ${boundary(previousDay.content)}
+                  AND s.timestamp < ${boundary("date(${previousDay.content}, '+1 day')")}
               )
             '''),
           ),
@@ -123,10 +129,9 @@ Stream<StartPlanData> watchStartPlanData(
         sets.putIfAbsent(exercise.id, () => []).add(view);
       final day = row.read(previousDay);
       final date = day == null ? null : DateTime.parse(day);
-      if (date != null &&
-          view.created.year == date.year &&
-          view.created.month == date.month &&
-          view.created.day == date.day) {
+      final startMinutes =
+          row.readTableOrNull(database.settings)?.workoutDayStartMinutes ?? 0;
+      if (date != null && workoutDay(view.created, startMinutes) == date) {
         previous.putIfAbsent(exercise.id, () => []).add(view);
       }
     }

@@ -68,6 +68,7 @@ Future<Workout> resumeOrStartWorkout(
   AppDatabase database,
   int planId, {
   DateTime? now,
+  bool resumeCompleted = false,
 }) {
   return database.transaction(() async {
     final existing =
@@ -84,8 +85,12 @@ Future<Workout> resumeOrStartWorkout(
             .getSingleOrNull();
     final currentTime = now ?? DateTime.now();
     if (existing != null) {
-      if (currentTime.difference(existing.startedAt) <
-          const Duration(hours: 18)) {
+      final recent =
+          currentTime.difference(existing.startedAt) <
+          const Duration(hours: 18);
+      if (recent &&
+          (resumeCompleted ||
+              !await _hasCompletedPlan(database, planId, existing.id))) {
         return existing;
       }
       await finishWorkout(database, existing.id, now: currentTime);
@@ -98,6 +103,29 @@ Future<Workout> resumeOrStartWorkout(
       ),
     );
   });
+}
+
+Future<bool> _hasCompletedPlan(
+  AppDatabase database,
+  int planId,
+  int workoutId,
+) async {
+  final row = await database
+      .customSelect(
+        '''
+    SELECT COALESCE(MIN(
+      (SELECT COUNT(*) FROM exercise_sets AS s
+       WHERE s.workout_id = ? AND s.exercise_id = pe.exercise_id)
+      >= MAX(1, COALESCE(pe.max_sets, settings.max_sets))
+    ), 0) AS complete
+    FROM plan_exercises AS pe
+    CROSS JOIN (SELECT max_sets FROM settings LIMIT 1) AS settings
+    WHERE pe.plan_id = ? AND pe.enabled = 1
+  ''',
+        variables: [Variable.withInt(workoutId), Variable.withInt(planId)],
+      )
+      .getSingle();
+  return row.read<int>('complete') == 1;
 }
 
 Future<void> finishWorkout(

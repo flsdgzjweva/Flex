@@ -2008,6 +2008,9 @@ void main() {
   ) async {
     final harness = await FlexTestHarness.create();
     final database = harness.database;
+    await database.settings.update().write(
+      const SettingsCompanion(maxSets: Value(8)),
+    );
     final planId = await database.plans.insertOne(planFixture());
     await insertPlanExerciseFixture(
       database,
@@ -2053,10 +2056,7 @@ void main() {
       (tester.getCenter(card).dy - tester.getCenter(fab).dy).abs(),
       lessThan(1),
     );
-    expect(
-      (tester.getSize(card).height - tester.getSize(fab).height).abs(),
-      lessThan(1),
-    );
+    expect(tester.getSize(card).height, closeTo(48, 1));
     expect(
       tester.getBottomLeft(fab).dy,
       closeTo(

@@ -25,13 +25,17 @@ def isFdroidBuild = System.getenv('fdroidserver') != null &&
     System.getenv('home_vagrant') != null
 
 def keystoreProperties = new Properties()
+def personalSigningProperties = System.getenv("FLEX_PERSONAL_SIGNING_PROPERTIES")
+def isPersonalBuild = personalSigningProperties != null
 def projectKeystorePropertiesFile = rootProject.file('key.properties')
 def userKeystorePropertiesFile = new File(System.getProperty('user.home'), '.config/android-signing/flexify-release.properties')
-def keystorePropertiesFile = projectKeystorePropertiesFile.isFile()
-    ? projectKeystorePropertiesFile
-    : (!isFdroidBuild && userKeystorePropertiesFile.isFile()
-        ? userKeystorePropertiesFile
-        : projectKeystorePropertiesFile)
+def keystorePropertiesFile = isPersonalBuild
+    ? rootProject.file(personalSigningProperties)
+    : (projectKeystorePropertiesFile.isFile()
+        ? projectKeystorePropertiesFile
+        : (!isFdroidBuild && userKeystorePropertiesFile.isFile()
+            ? userKeystorePropertiesFile
+            : projectKeystorePropertiesFile))
 if (keystorePropertiesFile.isFile()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
@@ -53,6 +57,11 @@ if (productionApplicationId != 'com.presley.flexify' ||
     expectedReleaseCertificateSha256 != '011ee1a6e4e5ecd675f67fbf3d78ad82614a7a7a3f24ed71cc9c417154a0f0fd') {
     throw new GradleException("Android release identity differs from the pinned Flex contract.")
 }
+
+def flexApplicationId = isPersonalBuild ? 'com.presley.flexify.personal.overlay' : productionApplicationId
+def expectedCertificate = isPersonalBuild
+    ? keystoreProperties.getProperty('certificateSha256', '').toLowerCase()
+    : expectedReleaseCertificateSha256
 
 def signingCertificateSha256 = { signingConfig ->
     if (signingConfig == null ||
@@ -96,7 +105,8 @@ android {
     }
 
     defaultConfig {
-        applicationId productionApplicationId
+        applicationId flexApplicationId
+        manifestPlaceholders.flexAppLabel = isPersonalBuild ? "Flex Personal 1RM" : "Flex"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdkVersion flutter.minSdkVersion
@@ -181,7 +191,7 @@ gradle.taskGraph.whenReady { taskGraph ->
         }
 
         def signingConfig = buildType.signingConfig
-        if (buildType.name == 'release' && isFdroidBuild) {
+        if (buildType.name == 'release' && isFdroidBuild && !isPersonalBuild) {
             if (signingConfig?.storeFile?.isFile()) {
                 throw new GradleException("F-Droid release must be unsigned; a signing key was injected.")
             }
@@ -191,17 +201,17 @@ gradle.taskGraph.whenReady { taskGraph ->
             signingConfig.storeFile == null ||
             !signingConfig.storeFile.isFile()) {
             throw new GradleException(
-                "Refusing to package " + productionApplicationId +
+                "Refusing to package " + flexApplicationId +
                 " without the Flex release signing key."
             )
         }
 
         def actualCertificateSha256 = signingCertificateSha256(signingConfig)
-        if (actualCertificateSha256 != expectedReleaseCertificateSha256) {
+        if (actualCertificateSha256 != expectedCertificate) {
             throw new GradleException(
-                "Refusing to package " + productionApplicationId +
+                "Refusing to package " + flexApplicationId +
                 " with the wrong signing key. Expected SHA-256 " +
-                expectedReleaseCertificateSha256 + " but got " +
+                expectedCertificate + " but got " +
                 (actualCertificateSha256 ?: '<missing>') + "."
             )
         }

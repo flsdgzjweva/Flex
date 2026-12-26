@@ -12,6 +12,7 @@ class SessionSets extends StatefulWidget {
   final List<ExerciseSetView> sets;
   final int workoutId;
   final bool compact;
+  final bool wrap;
   final List<ExerciseSetView>? previous;
   final ValueChanged<ExerciseSetView>? onPreviousSetTap;
 
@@ -21,6 +22,7 @@ class SessionSets extends StatefulWidget {
     required this.sets,
     required this.workoutId,
     this.compact = false,
+    this.wrap = false,
     this.previous,
     this.onPreviousSetTap,
   });
@@ -84,6 +86,15 @@ class _SessionSetsState extends State<SessionSets> {
   @override
   Widget build(BuildContext context) {
     final sets = widget.sets;
+    if (widget.wrap) {
+      return Wrap(
+        runSpacing: 4,
+        children: [
+          for (final card in _chips(sets, widget.previous ?? const []))
+            FractionallySizedBox(widthFactor: 1 / 3, child: card),
+        ],
+      );
+    }
     if (sets.isNotEmpty) _scrollToNextSet(sets.length);
 
     if (sets.isEmpty) {
@@ -187,9 +198,13 @@ class _SessionSetsState extends State<SessionSets> {
       for (var i = 0; i < total; i++)
         Padding(
           key: current.isNotEmpty && i == focus ? _focusSetKey : null,
-          padding: EdgeInsets.only(
-            right: widget.compact && keyboardOpen && i == total - 1 ? 4 : 8,
-          ),
+          padding: widget.wrap
+              ? const EdgeInsets.symmetric(horizontal: 3)
+              : EdgeInsets.only(
+                  right: widget.compact && keyboardOpen && i == total - 1
+                      ? 4
+                      : 8,
+                ),
           child: SetChip(
             exerciseSet: i < current.length ? current[i] : previous[i],
             previous: i >= current.length,
@@ -197,6 +212,7 @@ class _SessionSetsState extends State<SessionSets> {
             number: i + 1,
             best: i < current.length && current[i].id == best,
             compact: widget.compact,
+            dense: widget.wrap,
           ),
         ),
     ];

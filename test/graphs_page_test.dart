@@ -3,6 +3,7 @@ import 'package:flex/graph/flex_line_chart.dart';
 import 'package:drift/drift.dart';
 import 'package:flex/app_search.dart';
 import 'package:flex/bottom_nav.dart';
+import 'package:flex/constants.dart';
 import 'package:flex/database/database.dart';
 import 'package:flex/database/exercise_catalog.dart';
 import 'package:flex/database/body_weight_repository.dart';
@@ -152,6 +153,69 @@ void main() {
 
     expect(find.text('Best weight'), findsOne);
   });
+
+  testWidgets(
+    'Global Progress preview groups categories and uses the default metric',
+    (tester) async {
+      final harness = await FlexTestHarness.create();
+      await harness.database.settings.update().write(
+        const SettingsCompanion(
+          showGlobalProgress: Value(true),
+          peekGraph: Value(true),
+          defaultGraphMetric: Value('volume'),
+        ),
+      );
+      for (final day in [1, 2]) {
+        await insertExerciseSetFixture(
+          harness.database,
+          'Preview row',
+          weight: 30 + day.toDouble(),
+          reps: 8,
+          category: 'Back',
+          created: DateTime(2026, 1, day),
+        );
+        await insertExerciseSetFixture(
+          harness.database,
+          'Preview bench',
+          weight: 20 + day.toDouble(),
+          reps: 5,
+          category: 'Chest',
+          created: DateTime(2026, 1, day),
+        );
+      }
+      await pumpGraphsPage(
+        tester,
+        harness,
+        withTabController: true,
+        surfaceSize: const Size(390, 800),
+      );
+      final chart = find.byType(FlexGroupedLineChart);
+      expect(
+        tester.getSize(chart).height,
+        closeTo(MediaQuery.sizeOf(tester.element(chart)).height * 0.22, 0.1),
+      );
+      Map<String, List<double>> series() => {
+        for (final line in tester.widget<FlexGroupedLineChart>(chart).series)
+          line.name: [for (final point in line.points) point.y],
+      };
+      final preview = series();
+      expect(preview, {
+        'Back': [248, 256],
+        'Chest': [105, 110],
+      });
+      await tester.tap(find.text('Global progress'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DropdownButton<StrengthMetric>>(
+              find.byType(DropdownButton<StrengthMetric>),
+            )
+            .value,
+        StrengthMetric.volume,
+      );
+      expect(series(), preview);
+    },
+  );
 
   testWidgets('Global progress exposes options inline on desktop', (
     WidgetTester tester,

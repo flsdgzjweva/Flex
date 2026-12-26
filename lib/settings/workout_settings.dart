@@ -15,6 +15,34 @@ getWorkoutSettingGroups(BuildContext context, String term, Setting settings) {
   bool matches(Iterable<String> values) => settingMatches(term, values);
   return (
     history: [
+      if (matches([l10n.workoutDayStart, l10n.workoutDayStartDescription]))
+        ListTile(
+          leading: const Icon(Icons.schedule),
+          title: Text(l10n.workoutDayStart),
+          subtitle: Text(l10n.workoutDayStartDescription),
+          trailing: Text(
+            TimeOfDay(
+              hour: settings.workoutDayStartMinutes ~/ 60,
+              minute: settings.workoutDayStartMinutes % 60,
+            ).format(context),
+          ),
+          onTap: () async {
+            final value = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(
+                hour: settings.workoutDayStartMinutes ~/ 60,
+                minute: settings.workoutDayStartMinutes % 60,
+              ),
+            );
+            if (value != null) {
+              await db.settings.update().write(
+                SettingsCompanion(
+                  workoutDayStartMinutes: Value(value.hour * 60 + value.minute),
+                ),
+              );
+            }
+          },
+        ),
       ...matchingToggles(term, [
         SettingToggle(
           label: l10n.groupHistory,

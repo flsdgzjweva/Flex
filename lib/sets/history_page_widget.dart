@@ -55,6 +55,9 @@ class _HistoryPageWidgetState extends State<HistoryPageWidget> {
         final groupHistory = context.select<Setting, bool>(
           (settings) => settings.groupHistory,
         );
+        final startMinutes = context.select<Setting, int>(
+          (s) => s.workoutDayStartMinutes,
+        );
         void select(int id) => setState(() {
           if (!_selection.remove(id)) _selection.add(id);
         });
@@ -93,7 +96,10 @@ class _HistoryPageWidgetState extends State<HistoryPageWidget> {
                       groupHistory
                           ? GroupHistory(
                               scroll: scroll,
-                              days: _historyGroups.get(rows),
+                              days: _historyGroups.get(
+                                rows,
+                                startMinutes: startMinutes,
+                              ),
                               onSelect: select,
                               selected: _selection,
                               onNext: next,
