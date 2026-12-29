@@ -1,3 +1,24 @@
+<p align="center">
+  <img src="docs/swipe-workout/plan-overview.png" alt="Plan overview with exercise progress, recent sets, and a Save button" width="240" />
+  <img src="docs/swipe-workout/plan-exercise.png" alt="Bench press page with sets, solid volume and estimated one-rep max curves, and workout history" width="240" />
+  <img src="docs/swipe-workout/plan-swipe.png" alt="Bench press sliding left while Cable row slides in from the right, with both exercise charts visible" width="240" />
+</p>
+
+The screenshots use fictional workout data. Enable **Swipe workout view** under **Settings → Plans**.
+
+## Changes in this fork
+
+- **Swipe workout view.** Open a plan and swipe through one exercise at a time. Each page has entry fields, growing notes, a set counter, recent sets in rows of three, a progress chart, and exercise history. The overview's recent sets and Save button move with the page as you swipe.
+- **Rest alerts and plan progress.** Tapping a rest notification opens the exercise you should log next. Starting a plan again after completion gives you a fresh set count.
+- **Two metrics on one chart.** The exercise page overlays volume and estimated one-rep max on the same dates with separate scales. Both lines are solid. The one-rep-max line uses a darker shade of the volume line's color.
+- **Chart smoothing.** Curves stay within the values they connect, and equal consecutive values produce a level segment.
+- **Global Progress.** The taller preview in the Graphs tab shows a line for each category. The preview and full chart use your preferred graph metric.
+- **Category colors.** Open a category's three-dot menu in **Manage categories** and select **Change color**. Choose a preset or a custom color for the category's charts.
+- **Workout-day cutoff.** Choose when the workout day starts so entries before that time count toward the previous day.
+- **History layout.** Each workout date appears above that day's entries.
+- **Weight steps.** The plus and minus buttons step through recently logged weights for the exercise when available.
+- **AMOLED toolbars.** The top bar stays black while scrolling in Settings and inside a plan.
+
 <div align="center">
   <img src="docs/readme-icon.png" alt="Flex app icon" width="112" />
 
