@@ -18,6 +18,7 @@ import 'package:flex/graph/strength_data.dart';
 import 'package:flex/graph/exercise_editor_page.dart';
 import 'package:flex/graph/flex_line_chart.dart';
 import 'package:flex/graph/global_progress_page.dart';
+import 'package:flex/graph/global_progress_chart.dart';
 import 'package:flex/graph/merge_graphs_page.dart';
 import 'package:flex/graphs_filters.dart';
 import 'package:flex/l10n/l10n.dart';
@@ -450,12 +451,23 @@ class GraphsPageState extends State<GraphsPage>
         const SliverToBoxAdapter(child: SizedBox(height: appSearchHeight + 8)),
         if (showGlobal)
           SliverToBoxAdapter(child: _globalProgressTile(context, desktop)),
-        if (showPeek)
+        if (showGlobal || showPeek)
           SliverToBoxAdapter(
             child: Consumer<Setting>(
-              builder: (context, settings, _) => settings.peekGraph
-                  ? _peekPreview(preview!, settings.shortDateFormat)
-                  : const SizedBox(),
+              builder: (context, settings, _) {
+                if (!settings.peekGraph) return const SizedBox.shrink();
+                if (!showGlobal)
+                  return _peekPreview(preview!, settings.shortDateFormat);
+                final metric = strengthMetricFor(
+                  settings.defaultGraphMetric,
+                  showBodyWeight: settings.showBodyWeight,
+                );
+                return _GlobalProgressPreview(
+                  key: ValueKey(metric),
+                  metric: metric,
+                  dateFormat: settings.shortDateFormat,
+                );
+              },
             ),
           ),
         SliverPadding(
@@ -528,6 +540,80 @@ class GraphsPageState extends State<GraphsPage>
             ),
           );
   }
+}
+
+class _GlobalProgressPreview extends StatefulWidget {
+  const _GlobalProgressPreview({
+    super.key,
+    required this.metric,
+    required this.dateFormat,
+  });
+
+  final StrengthMetric metric;
+  final String dateFormat;
+
+  @override
+  State<_GlobalProgressPreview> createState() => _GlobalProgressPreviewState();
+}
+
+class _GlobalProgressPreviewState extends State<_GlobalProgressPreview> {
+  late final _data = watchGlobalData(
+    database: db,
+    target: globalProgressUnit,
+    metric: widget.metric,
+    period: Period.day,
+    start: null,
+    end: null,
+    limit: globalProgressLimit,
+  );
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<GlobalProgressData>(
+    stream: _data,
+    builder: (context, snapshot) {
+      final progress = snapshot.data;
+      if (progress == null || progress.data.isEmpty)
+        return const SizedBox.shrink();
+      final chart = globalProgressChart(
+        context,
+        progress,
+        metric: widget.metric,
+        dateFormat: widget.dateFormat,
+        compact: true,
+      );
+      return Padding(
+        key: const Key('global-progress-preview'),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+        child: Column(
+          children: [
+            SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.22,
+              child: chart,
+            ),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                for (final series in chart.series)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '● ',
+                          style: TextStyle(color: series.color),
+                        ),
+                        TextSpan(text: series.name),
+                      ],
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _GraphPreview extends StatefulWidget {
