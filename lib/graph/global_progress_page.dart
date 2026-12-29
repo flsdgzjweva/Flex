@@ -88,7 +88,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
     final settings = context.watch<Setting>();
 
     final chartColors = generateChartColors(context, categories.length);
-    final allDates = data.map((d) => d.created).toSet().toList()..sort();
+    final allDates = data.map((d) => d.displayDate).toSet().toList()..sort();
     final dateToXMap = <DateTime, int>{};
     for (var i = 0; i < allDates.length; i++) {
       dateToXMap[allDates[i]] = i;
@@ -106,9 +106,9 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
           points: [
             for (final row in categoryData)
               FlexLineChartPoint(
-                dateToXMap[row.created]!.toDouble(),
+                dateToXMap[row.displayDate]!.toDouble(),
                 row.value,
-                column: dateToXMap[row.created],
+                column: dateToXMap[row.displayDate],
               ),
           ],
         ),
@@ -239,7 +239,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                     Text(
                       formatDisplayDate(
                         context,
-                        data.first.created,
+                        data.first.displayDate,
                         settings.shortDateFormat,
                       ),
                     ),
@@ -247,7 +247,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                       Text(
                         formatDisplayDate(
                           context,
-                          data[data.length ~/ 2].created,
+                          data[data.length ~/ 2].displayDate,
                           settings.shortDateFormat,
                         ),
                       ),
@@ -255,7 +255,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
                       Text(
                         formatDisplayDate(
                           context,
-                          data.last.created,
+                          data.last.displayDate,
                           settings.shortDateFormat,
                         ),
                       ),

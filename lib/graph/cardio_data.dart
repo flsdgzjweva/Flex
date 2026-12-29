@@ -5,5 +5,6 @@ class CardioData extends GraphData {
     required super.created,
     required super.value,
     required super.unit,
+    super.bucketDate,
   });
 }

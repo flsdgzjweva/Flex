@@ -4,6 +4,7 @@ import 'package:flex/bottom_nav.dart';
 import 'package:flex/database/database.dart';
 import 'package:flex/responsive.dart';
 import 'package:flex/utils.dart';
+import 'package:flex/workout_day.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -49,23 +50,26 @@ class _HistoryListState extends HistoryListState<HistoryList> {
   List<ExerciseSetView> get _current => widget.sets;
 
   Widget _buildListItem(
-    ExerciseSetView exerciseSet,
     int index, {
+    required int startMinutes,
     bool showDayDivider = true,
     bool showTime = false,
   }) {
-    final previous = index > 0 ? _current.elementAtOrNull(index - 1) : null;
-    final bool showDivider =
-        previous != null &&
-        !DateUtils.isSameDay(exerciseSet.created, previous.created);
+    final exerciseSet = _current[index];
+    final previous = index > 0 ? _current[index - 1] : null;
+    final day = workoutDay(exerciseSet.created, startMinutes);
+    final previousDay = previous == null
+        ? null
+        : workoutDay(previous.created, startMinutes);
 
     return Column(
       children: [
-        if (showDivider && showDayDivider)
+        if (showDayDivider && previousDay != null && day != previousDay)
           Container(
             color:
-                (widget.selected.contains(exerciseSet.id) &&
-                    widget.selected.contains(previous.id))
+                previous != null &&
+                    widget.selected.contains(exerciseSet.id) &&
+                    widget.selected.contains(previous.id)
                 ? Theme.of(context).colorScheme.primary.withValues(alpha: .18)
                 : Colors.transparent,
             child: Padding(
@@ -77,9 +81,8 @@ class _HistoryListState extends HistoryListState<HistoryList> {
                   const SizedBox(width: 4),
                   Selector<Setting, String>(
                     selector: (context, settings) => settings.shortDateFormat,
-                    builder: (context, value, child) => Text(
-                      formatDisplayDate(context, previous.created, value),
-                    ),
+                    builder: (context, value, child) =>
+                        Text(formatDisplayDate(context, previousDay, value)),
                   ),
                   const SizedBox(width: 4),
                   const Expanded(child: Divider()),
@@ -89,7 +92,11 @@ class _HistoryListState extends HistoryListState<HistoryList> {
           ),
         Builder(
           builder: (context) {
-            final tile = entryTile(context, exerciseSet, showTime: showTime);
+            final tile = entryTile(
+              context,
+              exerciseSet,
+              showTime: showTime || startMinutes != 0,
+            );
             return isDesktopLayout(context)
                 ? ResponsiveContent(maxWidth: dataMaxWidth, child: tile)
                 : tile;
@@ -101,23 +108,20 @@ class _HistoryListState extends HistoryListState<HistoryList> {
 
   @override
   Widget build(BuildContext context) {
+    final startMinutes = bodyWeight
+        ? 0
+        : context.select<Setting, int>((s) => s.workoutDayStartMinutes);
+    DateTime dayAt(int index) =>
+        workoutDay(_current[index].created, startMinutes);
     final wide =
         isDesktopLayout(context) && MediaQuery.sizeOf(context).width >= 1200;
     if (wide && !bodyWeight) {
       final rows = <(int, int?)>[];
       for (var index = 0; index < _current.length; index++) {
-        if (index == 0 ||
-            !DateUtils.isSameDay(
-              _current[index].created,
-              _current[index - 1].created,
-            )) {
+        if (index == 0 || dayAt(index) != dayAt(index - 1)) {
           rows.add((-1, index));
         }
-        if (index + 1 < _current.length &&
-            DateUtils.isSameDay(
-              _current[index].created,
-              _current[index + 1].created,
-            )) {
+        if (index + 1 < _current.length && dayAt(index) == dayAt(index + 1)) {
           rows.add((index, ++index));
         } else {
           rows.add((index, null));
@@ -139,11 +143,7 @@ class _HistoryListState extends HistoryListState<HistoryList> {
                   Selector<Setting, String>(
                     selector: (context, settings) => settings.shortDateFormat,
                     builder: (context, dateFormat, child) => Text(
-                      formatDisplayDate(
-                        context,
-                        _current[row.$2!].created,
-                        dateFormat,
-                      ),
+                      formatDisplayDate(context, dayAt(row.$2!), dateFormat),
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
@@ -158,8 +158,8 @@ class _HistoryListState extends HistoryListState<HistoryList> {
             children: [
               Expanded(
                 child: _buildListItem(
-                  _current[row.$1],
                   row.$1,
+                  startMinutes: startMinutes,
                   showDayDivider: false,
                   showTime: true,
                 ),
@@ -169,8 +169,8 @@ class _HistoryListState extends HistoryListState<HistoryList> {
                 child: row.$2 == null
                     ? const SizedBox.shrink()
                     : _buildListItem(
-                        _current[row.$2!],
                         row.$2!,
+                        startMinutes: startMinutes,
                         showDayDivider: false,
                         showTime: true,
                       ),
@@ -188,9 +188,8 @@ class _HistoryListState extends HistoryListState<HistoryList> {
       ),
       controller: widget.scroll,
       itemCount: _current.length,
-      itemBuilder: (context, index) {
-        return _buildListItem(_current[index], index);
-      },
+      itemBuilder: (context, index) =>
+          _buildListItem(index, startMinutes: startMinutes),
     );
     return isDesktopLayout(context) && bodyWeight
         ? ResponsiveContent(maxWidth: settingsMaxWidth, child: list)

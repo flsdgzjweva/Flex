@@ -3,6 +3,7 @@ import 'package:flex/settings/settings_section.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flex/database/database.dart';
 import 'package:flex/l10n/l10n.dart';
+import 'package:flex/main.dart';
 import 'package:flex/settings/category_management_page.dart';
 import 'package:flex/platform_page_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -86,6 +87,36 @@ List<SettingsSection> getWorkoutSettings(
     SettingsSection(
       title: l10n.navHistory,
       children: [
+        if (matches([l10n.workoutDayStart, l10n.workoutDayStartDescription]))
+          ListTile(
+            leading: const Icon(Icons.schedule),
+            title: Text(l10n.workoutDayStart),
+            subtitle: Text(l10n.workoutDayStartDescription),
+            trailing: Text(
+              TimeOfDay(
+                hour: settings.workoutDayStartMinutes ~/ 60,
+                minute: settings.workoutDayStartMinutes % 60,
+              ).format(context),
+            ),
+            onTap: () async {
+              final value = await showTimePicker(
+                context: context,
+                initialTime: TimeOfDay(
+                  hour: settings.workoutDayStartMinutes ~/ 60,
+                  minute: settings.workoutDayStartMinutes % 60,
+                ),
+              );
+              if (value != null) {
+                await db.settings.update().write(
+                  SettingsCompanion(
+                    workoutDayStartMinutes: Value(
+                      value.hour * 60 + value.minute,
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
         ...matchingToggles(term, [
           SettingToggle(
             label: l10n.groupHistory,

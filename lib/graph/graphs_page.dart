@@ -200,7 +200,7 @@ class GraphsPageState extends State<GraphsPage>
     int index,
   ) {
     final row = data.elementAt(index);
-    final created = formatDisplayDate(context, row.created, format);
+    final created = formatDisplayDate(context, row.displayDate, format);
 
     if (row is CardioData) {
       return "${formatDisplayNumber(context, row.value)} ${displayMeasurementUnit(context.l10n, row.unit)} / ${context.l10n.minutesShort}";

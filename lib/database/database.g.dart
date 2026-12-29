@@ -2690,6 +2690,17 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
       'CHECK ("group_history" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _workoutDayStartMinutesMeta =
+      const VerificationMeta('workoutDayStartMinutes');
+  @override
+  late final GeneratedColumn<int> workoutDayStartMinutes = GeneratedColumn<int>(
+    'workout_day_start_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _idMeta = const VerificationMeta('id');
   @override
   late final GeneratedColumn<int> id = GeneratedColumn<int>(
@@ -3191,6 +3202,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     enableSound,
     explainedPermissions,
     groupHistory,
+    workoutDayStartMinutes,
     id,
     longDateFormat,
     localeOverride,
@@ -3346,6 +3358,15 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
       );
     } else if (isInserting) {
       context.missing(_groupHistoryMeta);
+    }
+    if (data.containsKey('workout_day_start_minutes')) {
+      context.handle(
+        _workoutDayStartMinutesMeta,
+        workoutDayStartMinutes.isAcceptableOrUnknown(
+          data['workout_day_start_minutes']!,
+          _workoutDayStartMinutesMeta,
+        ),
+      );
     }
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
@@ -3717,6 +3738,10 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.bool,
         data['${effectivePrefix}group_history'],
       )!,
+      workoutDayStartMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}workout_day_start_minutes'],
+      )!,
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
@@ -3887,6 +3912,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   final bool enableSound;
   final bool explainedPermissions;
   final bool groupHistory;
+  final int workoutDayStartMinutes;
   final int id;
   final String longDateFormat;
   final String? localeOverride;
@@ -3937,6 +3963,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     required this.enableSound,
     required this.explainedPermissions,
     required this.groupHistory,
+    required this.workoutDayStartMinutes,
     required this.id,
     required this.longDateFormat,
     this.localeOverride,
@@ -3996,6 +4023,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     map['enable_sound'] = Variable<bool>(enableSound);
     map['explained_permissions'] = Variable<bool>(explainedPermissions);
     map['group_history'] = Variable<bool>(groupHistory);
+    map['workout_day_start_minutes'] = Variable<int>(workoutDayStartMinutes);
     map['id'] = Variable<int>(id);
     map['long_date_format'] = Variable<String>(longDateFormat);
     if (!nullToAbsent || localeOverride != null) {
@@ -4064,6 +4092,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       enableSound: Value(enableSound),
       explainedPermissions: Value(explainedPermissions),
       groupHistory: Value(groupHistory),
+      workoutDayStartMinutes: Value(workoutDayStartMinutes),
       id: Value(id),
       longDateFormat: Value(longDateFormat),
       localeOverride: localeOverride == null && nullToAbsent
@@ -4128,6 +4157,9 @@ class Setting extends DataClass implements Insertable<Setting> {
         json['explainedPermissions'],
       ),
       groupHistory: serializer.fromJson<bool>(json['groupHistory']),
+      workoutDayStartMinutes: serializer.fromJson<int>(
+        json['workoutDayStartMinutes'],
+      ),
       id: serializer.fromJson<int>(json['id']),
       longDateFormat: serializer.fromJson<String>(json['longDateFormat']),
       localeOverride: serializer.fromJson<String?>(json['localeOverride']),
@@ -4193,6 +4225,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       'enableSound': serializer.toJson<bool>(enableSound),
       'explainedPermissions': serializer.toJson<bool>(explainedPermissions),
       'groupHistory': serializer.toJson<bool>(groupHistory),
+      'workoutDayStartMinutes': serializer.toJson<int>(workoutDayStartMinutes),
       'id': serializer.toJson<int>(id),
       'longDateFormat': serializer.toJson<String>(longDateFormat),
       'localeOverride': serializer.toJson<String?>(localeOverride),
@@ -4250,6 +4283,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     bool? enableSound,
     bool? explainedPermissions,
     bool? groupHistory,
+    int? workoutDayStartMinutes,
     int? id,
     String? longDateFormat,
     Value<String?> localeOverride = const Value.absent(),
@@ -4302,6 +4336,8 @@ class Setting extends DataClass implements Insertable<Setting> {
     enableSound: enableSound ?? this.enableSound,
     explainedPermissions: explainedPermissions ?? this.explainedPermissions,
     groupHistory: groupHistory ?? this.groupHistory,
+    workoutDayStartMinutes:
+        workoutDayStartMinutes ?? this.workoutDayStartMinutes,
     id: id ?? this.id,
     longDateFormat: longDateFormat ?? this.longDateFormat,
     localeOverride: localeOverride.present
@@ -4382,6 +4418,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       groupHistory: data.groupHistory.present
           ? data.groupHistory.value
           : this.groupHistory,
+      workoutDayStartMinutes: data.workoutDayStartMinutes.present
+          ? data.workoutDayStartMinutes.value
+          : this.workoutDayStartMinutes,
       id: data.id.present ? data.id.value : this.id,
       longDateFormat: data.longDateFormat.present
           ? data.longDateFormat.value
@@ -4494,6 +4533,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           ..write('enableSound: $enableSound, ')
           ..write('explainedPermissions: $explainedPermissions, ')
           ..write('groupHistory: $groupHistory, ')
+          ..write('workoutDayStartMinutes: $workoutDayStartMinutes, ')
           ..write('id: $id, ')
           ..write('longDateFormat: $longDateFormat, ')
           ..write('localeOverride: $localeOverride, ')
@@ -4551,6 +4591,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     enableSound,
     explainedPermissions,
     groupHistory,
+    workoutDayStartMinutes,
     id,
     longDateFormat,
     localeOverride,
@@ -4605,6 +4646,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           other.enableSound == this.enableSound &&
           other.explainedPermissions == this.explainedPermissions &&
           other.groupHistory == this.groupHistory &&
+          other.workoutDayStartMinutes == this.workoutDayStartMinutes &&
           other.id == this.id &&
           other.longDateFormat == this.longDateFormat &&
           other.localeOverride == this.localeOverride &&
@@ -4658,6 +4700,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<bool> enableSound;
   final Value<bool> explainedPermissions;
   final Value<bool> groupHistory;
+  final Value<int> workoutDayStartMinutes;
   final Value<int> id;
   final Value<String> longDateFormat;
   final Value<String?> localeOverride;
@@ -4708,6 +4751,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.enableSound = const Value.absent(),
     this.explainedPermissions = const Value.absent(),
     this.groupHistory = const Value.absent(),
+    this.workoutDayStartMinutes = const Value.absent(),
     this.id = const Value.absent(),
     this.longDateFormat = const Value.absent(),
     this.localeOverride = const Value.absent(),
@@ -4759,6 +4803,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.enableSound = const Value.absent(),
     required bool explainedPermissions,
     required bool groupHistory,
+    this.workoutDayStartMinutes = const Value.absent(),
     this.id = const Value.absent(),
     required String longDateFormat,
     this.localeOverride = const Value.absent(),
@@ -4825,6 +4870,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Expression<bool>? enableSound,
     Expression<bool>? explainedPermissions,
     Expression<bool>? groupHistory,
+    Expression<int>? workoutDayStartMinutes,
     Expression<int>? id,
     Expression<String>? longDateFormat,
     Expression<String>? localeOverride,
@@ -4877,6 +4923,8 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       if (explainedPermissions != null)
         'explained_permissions': explainedPermissions,
       if (groupHistory != null) 'group_history': groupHistory,
+      if (workoutDayStartMinutes != null)
+        'workout_day_start_minutes': workoutDayStartMinutes,
       if (id != null) 'id': id,
       if (longDateFormat != null) 'long_date_format': longDateFormat,
       if (localeOverride != null) 'locale_override': localeOverride,
@@ -4937,6 +4985,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Value<bool>? enableSound,
     Value<bool>? explainedPermissions,
     Value<bool>? groupHistory,
+    Value<int>? workoutDayStartMinutes,
     Value<int>? id,
     Value<String>? longDateFormat,
     Value<String?>? localeOverride,
@@ -4988,6 +5037,8 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       enableSound: enableSound ?? this.enableSound,
       explainedPermissions: explainedPermissions ?? this.explainedPermissions,
       groupHistory: groupHistory ?? this.groupHistory,
+      workoutDayStartMinutes:
+          workoutDayStartMinutes ?? this.workoutDayStartMinutes,
       id: id ?? this.id,
       longDateFormat: longDateFormat ?? this.longDateFormat,
       localeOverride: localeOverride ?? this.localeOverride,
@@ -5069,6 +5120,11 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     }
     if (groupHistory.present) {
       map['group_history'] = Variable<bool>(groupHistory.value);
+    }
+    if (workoutDayStartMinutes.present) {
+      map['workout_day_start_minutes'] = Variable<int>(
+        workoutDayStartMinutes.value,
+      );
     }
     if (id.present) {
       map['id'] = Variable<int>(id.value);
@@ -5203,6 +5259,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           ..write('enableSound: $enableSound, ')
           ..write('explainedPermissions: $explainedPermissions, ')
           ..write('groupHistory: $groupHistory, ')
+          ..write('workoutDayStartMinutes: $workoutDayStartMinutes, ')
           ..write('id: $id, ')
           ..write('longDateFormat: $longDateFormat, ')
           ..write('localeOverride: $localeOverride, ')
@@ -8219,6 +8276,7 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<bool> enableSound,
       required bool explainedPermissions,
       required bool groupHistory,
+      Value<int> workoutDayStartMinutes,
       Value<int> id,
       required String longDateFormat,
       Value<String?> localeOverride,
@@ -8271,6 +8329,7 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<bool> enableSound,
       Value<bool> explainedPermissions,
       Value<bool> groupHistory,
+      Value<int> workoutDayStartMinutes,
       Value<int> id,
       Value<String> longDateFormat,
       Value<String?> localeOverride,
@@ -8376,6 +8435,11 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<bool> get groupHistory => $composableBuilder(
     column: $table.groupHistory,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get workoutDayStartMinutes => $composableBuilder(
+    column: $table.workoutDayStartMinutes,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8631,6 +8695,11 @@ class $$SettingsTableOrderingComposer
 
   ColumnOrderings<bool> get groupHistory => $composableBuilder(
     column: $table.groupHistory,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get workoutDayStartMinutes => $composableBuilder(
+    column: $table.workoutDayStartMinutes,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -8890,6 +8959,11 @@ class $$SettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get workoutDayStartMinutes => $composableBuilder(
+    column: $table.workoutDayStartMinutes,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
@@ -9099,6 +9173,7 @@ class $$SettingsTableTableManager
                 Value<bool> enableSound = const Value.absent(),
                 Value<bool> explainedPermissions = const Value.absent(),
                 Value<bool> groupHistory = const Value.absent(),
+                Value<int> workoutDayStartMinutes = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 Value<String> longDateFormat = const Value.absent(),
                 Value<String?> localeOverride = const Value.absent(),
@@ -9150,6 +9225,7 @@ class $$SettingsTableTableManager
                 enableSound: enableSound,
                 explainedPermissions: explainedPermissions,
                 groupHistory: groupHistory,
+                workoutDayStartMinutes: workoutDayStartMinutes,
                 id: id,
                 longDateFormat: longDateFormat,
                 localeOverride: localeOverride,
@@ -9203,6 +9279,7 @@ class $$SettingsTableTableManager
                 Value<bool> enableSound = const Value.absent(),
                 required bool explainedPermissions,
                 required bool groupHistory,
+                Value<int> workoutDayStartMinutes = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 required String longDateFormat,
                 Value<String?> localeOverride = const Value.absent(),
@@ -9254,6 +9331,7 @@ class $$SettingsTableTableManager
                 enableSound: enableSound,
                 explainedPermissions: explainedPermissions,
                 groupHistory: groupHistory,
+                workoutDayStartMinutes: workoutDayStartMinutes,
                 id: id,
                 longDateFormat: longDateFormat,
                 localeOverride: localeOverride,

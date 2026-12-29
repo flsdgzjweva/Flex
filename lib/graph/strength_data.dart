@@ -7,6 +7,7 @@ class StrengthData extends GraphData {
   StrengthData({
     required super.created,
     required super.unit,
+    super.bucketDate,
     required super.value,
     required this.reps,
     this.category,

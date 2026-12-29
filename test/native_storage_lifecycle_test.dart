@@ -163,6 +163,7 @@ void main() {
           'fill_chart_area': 1,
           'show_chart_gridlines': 0,
           'navigation_animations': 1,
+          'workout_day_start_minutes': 0,
         },
     ],
   };

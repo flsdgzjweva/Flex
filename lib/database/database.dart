@@ -296,6 +296,19 @@ Future<void> _backfillExerciseHistory(AppDatabase database) async {
   ],
 )
 class AppDatabase extends _$AppDatabase {
+  Future<int> getWorkoutDayStartMinutes() async {
+    final column = settings.workoutDayStartMinutes;
+    final query = selectOnly(settings)
+      ..addColumns([column])
+      ..limit(1);
+    return (await query.getSingleOrNull())?.read(column) ?? 0;
+  }
+
+  Future<Set<String>> _settingsColumnNames() async {
+    final rows = await customSelect('PRAGMA table_info(settings)').get();
+    return {for (final row in rows) row.read<String>('name')};
+  }
+
   Stream<Setting> watchSettings() => (select(settings)..limit(1)).watchSingle();
 
   /// Creates a database backed by the provided [executor].
@@ -1099,6 +1112,22 @@ class AppDatabase extends _$AppDatabase {
                 schema.settings.navigationAnimations,
               );
             },
+            from73To74: (Migrator m, Schema74 schema) async {
+              final columns = await _settingsColumnNames();
+              // Flex Personal v73 already had the cutoff setting.
+              if (!columns.contains('navigation_animations')) {
+                await m.addColumn(
+                  schema.settings,
+                  schema.settings.navigationAnimations,
+                );
+              }
+              if (!columns.contains('workout_day_start_minutes')) {
+                await m.addColumn(
+                  schema.settings,
+                  schema.settings.workoutDayStartMinutes,
+                );
+              }
+            },
           );
           await transaction(() async {
             await upgrade(m, from, to);
@@ -1120,5 +1149,5 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 73;
+  int get schemaVersion => 74;
 }

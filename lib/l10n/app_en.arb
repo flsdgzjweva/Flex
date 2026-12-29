@@ -1,4 +1,8 @@
 {
+  "workoutDayStart": "Workout day start",
+  "@workoutDayStart": {"description": "Label for the time when a workout day begins."},
+  "workoutDayStartDescription": "Sets before this time count toward the previous day.",
+  "@workoutDayStartDescription": {"description": "Explanation of how the workout day start changes grouping."},
   "removeImage": "Remove image",
   "@removeImage": {"description": "Action for removing the selected image from an entry or exercise."},
   "showUpdateNotices": "Show update notices",

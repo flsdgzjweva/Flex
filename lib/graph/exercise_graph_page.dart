@@ -268,7 +268,7 @@ class _ExerciseGraphContentState
   }
 
   String tooltip(GraphData row, String format) {
-    final created = formatDisplayDate(context, row.created, format);
+    final created = formatDisplayDate(context, row.displayDate, format);
     final value = formatDisplayNumber(context, row.value, minDigits: 2);
     if (!cardio) {
       final unit = displayMeasurementUnit(context.l10n, targetUnit);
@@ -374,7 +374,7 @@ class _ExerciseGraphContentState
                                     (o) => o.$1 == metric,
                                   ) %
                                   palette.length],
-                          dates: rows.map((row) => row.created).toList(),
+                          dates: rows.map((row) => row.displayDate).toList(),
                           points: [
                             for (var i = 0; i < rows.length; i++)
                               FlexLineChartPoint(
