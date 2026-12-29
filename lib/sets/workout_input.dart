@@ -89,6 +89,7 @@ class WorkoutInput {
     String? hint,
     FocusNode? focus,
     double? step,
+    ({String name, String unit})? weightHistory,
     Widget? suffixIcon,
     ValueChanged<String>? onChanged,
     ValueChanged<String>? onSubmitted,
@@ -110,6 +111,7 @@ class WorkoutInput {
       ),
       focusNode: focus,
       step: step,
+      weightHistory: weightHistory,
       integer:
           metric == WorkoutMetric.minutes || metric == WorkoutMetric.seconds,
       suffixIcon: suffixIcon,

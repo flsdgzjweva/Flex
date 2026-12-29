@@ -411,3 +411,20 @@ Future<bool> _isBestExerciseSet(
           .getSingleOrNull();
   return sameWeightBest != null && secondary > (sameWeightBest.reps ?? 0);
 }
+
+Stream<List<double>> watchRecentExerciseLoads(
+  AppDatabase database,
+  String name,
+) {
+  final sets = database.exerciseSets;
+  final exercises = database.exercises;
+  final query = database.selectOnly(sets)
+    ..join([innerJoin(exercises, exercises.id.equalsExp(sets.exerciseId))])
+    ..addColumns([sets.loadKg])
+    ..where(exercises.name.equals(name) & sets.loadKg.isBiggerThanValue(0))
+    ..orderBy([OrderingTerm.desc(sets.timestamp), OrderingTerm.desc(sets.id)])
+    ..limit(100);
+  return query.watch().map(
+    (rows) => rows.map((row) => row.read(sets.loadKg)!).toSet().toList(),
+  );
+}

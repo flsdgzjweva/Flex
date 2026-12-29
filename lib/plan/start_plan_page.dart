@@ -353,6 +353,7 @@ class _StartPlanPageState extends State<StartPlanPage>
       focus: _weightFocus,
       label: context.l10n.weightWithUnit(_unit),
       step: weightStep(exerciseName, _unit),
+      weightHistory: (name: exerciseName, unit: _unit),
       suffixIcon: Selector<Setting, bool>(
         selector: (context, settings) => settings.showBodyWeight,
         builder: (context, showBodyWeight, child) => Visibility(

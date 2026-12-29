@@ -267,6 +267,7 @@ class _EditSetPageState extends State<EditSetPage>
       _ => context.l10n.distanceWithUnit(_unit),
     },
     step: weightStep(_name, _unit),
+    weightHistory: (name: _name, unit: _unit),
     onSubmitted: (_) => save(),
     onChanged: _performanceChanged,
   );
