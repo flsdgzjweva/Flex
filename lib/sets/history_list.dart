@@ -53,18 +53,17 @@ class _HistoryListState extends HistoryListState<HistoryList> {
     int index, {
     required int startMinutes,
     bool showDayDivider = true,
-    bool showTime = false,
   }) {
     final exerciseSet = _current[index];
     final previous = index > 0 ? _current[index - 1] : null;
     final day = workoutDay(exerciseSet.created, startMinutes);
-    final previousDay = previous == null
-        ? null
-        : workoutDay(previous.created, startMinutes);
+    final showDivider =
+        showDayDivider &&
+        (previous == null || day != workoutDay(previous.created, startMinutes));
 
     return Column(
       children: [
-        if (showDayDivider && previousDay != null && day != previousDay)
+        if (showDivider)
           Container(
             color:
                 previous != null &&
@@ -82,7 +81,7 @@ class _HistoryListState extends HistoryListState<HistoryList> {
                   Selector<Setting, String>(
                     selector: (context, settings) => settings.shortDateFormat,
                     builder: (context, value, child) =>
-                        Text(formatDisplayDate(context, previousDay, value)),
+                        Text(formatDisplayDate(context, day, value)),
                   ),
                   const SizedBox(width: 4),
                   const Expanded(child: Divider()),
@@ -92,11 +91,7 @@ class _HistoryListState extends HistoryListState<HistoryList> {
           ),
         Builder(
           builder: (context) {
-            final tile = entryTile(
-              context,
-              exerciseSet,
-              showTime: showTime || startMinutes != 0,
-            );
+            final tile = entryTile(context, exerciseSet);
             return isDesktopLayout(context)
                 ? ResponsiveContent(maxWidth: dataMaxWidth, child: tile)
                 : tile;
@@ -161,7 +156,6 @@ class _HistoryListState extends HistoryListState<HistoryList> {
                   row.$1,
                   startMinutes: startMinutes,
                   showDayDivider: false,
-                  showTime: true,
                 ),
               ),
               const SizedBox(width: 8),
@@ -172,7 +166,6 @@ class _HistoryListState extends HistoryListState<HistoryList> {
                         row.$2!,
                         startMinutes: startMinutes,
                         showDayDivider: false,
-                        showTime: true,
                       ),
               ),
             ],

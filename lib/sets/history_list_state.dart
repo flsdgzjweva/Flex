@@ -94,7 +94,6 @@ abstract class HistoryListState<T extends StatefulWidget> extends State<T> {
     BuildContext context,
     ExerciseSetView set, {
     bool grouped = false,
-    bool showTime = false,
   }) => ExerciseSummaryTile(
     name: set.name,
     summary: formatSetSummary(
@@ -115,7 +114,7 @@ abstract class HistoryListState<T extends StatefulWidget> extends State<T> {
     onSelect: () => select(set.id),
     onOpen: () => editEntry(set),
     onSecondaryTapDown: (details) => showContextMenu(context, details, set),
-    showTime: showTime,
+    showTime: true,
     grouped: grouped,
     desktopPadding: grouped
         ? const EdgeInsets.symmetric(horizontal: 16, vertical: 5)
