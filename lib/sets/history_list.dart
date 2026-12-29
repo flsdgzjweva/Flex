@@ -17,6 +17,7 @@ class HistoryList extends StatefulWidget {
   final bool bodyWeight;
   final Future<void> Function()? onChanged;
   final double topPadding;
+  final Widget? header;
 
   const HistoryList({
     super.key,
@@ -28,6 +29,7 @@ class HistoryList extends StatefulWidget {
     this.bodyWeight = false,
     this.onChanged,
     this.topPadding = 0,
+    this.header,
   });
 
   @override
@@ -108,6 +110,22 @@ class _HistoryListState extends HistoryListState<HistoryList> {
         : context.select<Setting, int>((s) => s.workoutDayStartMinutes);
     DateTime dayAt(int index) =>
         workoutDay(_current[index].created, startMinutes);
+    if (widget.header case final header?) {
+      return CustomScrollView(
+        controller: widget.scroll,
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 24),
+            sliver: SliverList.builder(
+              itemCount: _current.length,
+              itemBuilder: (_, index) =>
+                  _buildListItem(index, startMinutes: startMinutes),
+            ),
+          ),
+        ],
+      );
+    }
     final wide =
         isDesktopLayout(context) && MediaQuery.sizeOf(context).width >= 1200;
     if (wide && !bodyWeight) {

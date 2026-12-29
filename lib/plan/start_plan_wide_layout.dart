@@ -7,12 +7,14 @@ class StartPlanWideLayout extends StatelessWidget {
     required this.fields,
     required this.exerciseList,
     this.sessionSets,
+    this.saveButton,
   });
 
   final String title;
   final List<Widget> fields;
   final Widget exerciseList;
   final Widget? sessionSets;
+  final Widget? saveButton;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +43,13 @@ class StartPlanWideLayout extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   ...fields,
+                  if (saveButton case final button?) ...[
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: button,
+                    ),
+                  ],
                   if (sessionSets case final sets?) ...[
                     const SizedBox(height: 16),
                     sets,

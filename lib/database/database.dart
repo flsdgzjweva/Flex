@@ -1128,6 +1128,22 @@ class AppDatabase extends _$AppDatabase {
                 );
               }
             },
+            from74To75: (Migrator m, Schema75 schema) async {
+              final columns = await _settingsColumnNames();
+              // Flex Personal v74 already had the swipe view setting.
+              if (!columns.contains('navigation_animations')) {
+                await m.addColumn(
+                  schema.settings,
+                  schema.settings.navigationAnimations,
+                );
+              }
+              if (!columns.contains('swipe_workout_view')) {
+                await m.addColumn(
+                  schema.settings,
+                  schema.settings.swipeWorkoutView,
+                );
+              }
+            },
           );
           await transaction(() async {
             await upgrade(m, from, to);
@@ -1149,5 +1165,5 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 74;
+  int get schemaVersion => 75;
 }

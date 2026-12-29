@@ -22,6 +22,8 @@ import 'package:flex/plan/start_plan_compact_layout.dart';
 import 'package:flex/plan/start_plan_data.dart';
 import 'package:flex/plan/start_plan_dock_location.dart';
 import 'package:flex/plan/start_plan_wide_layout.dart';
+import 'package:flex/plan/start_plan_exercise_view.dart';
+import 'package:flex/plan/start_plan_pager.dart';
 import 'package:flex/plan/workout_sessions.dart';
 import 'package:flex/platform_page_route.dart';
 import 'package:flex/responsive.dart';
@@ -35,47 +37,58 @@ Future<void> openStartPlan(
   NavigatorState navigator,
   Plan plan, {
   List<PlanExerciseEntry>? initial,
+  int? exerciseId,
+  bool resumeCompleted = false,
 }) async {
+  final navigation = StartPlanNavigation(exerciseId);
   Future<void> push({StartPlanData? data, Stream<StartPlanData>? stream}) =>
-      navigator.push<void>(
-        FlexPageRoute<void>(
-          settings: RouteSettings(name: 'start-plan:${plan.id}'),
-          snapshotOnPop: true,
-          builder: (context) => StartPlanPage(
-            plan: plan,
-            initial: initial,
-            initialData: data,
-            initialStream: stream,
-          ),
-        ),
-      );
+      navigator
+          .push<void>(
+            FlexPageRoute<void>(
+              settings: RouteSettings(
+                name: 'start-plan:${plan.id}',
+                arguments: navigation,
+              ),
+              snapshotOnPop: true,
+              builder: (context) => StartPlanPage(
+                plan: plan,
+                initial: initial,
+                initialData: data,
+                initialStream: stream,
+                navigation: navigation,
+                resumeCompleted: resumeCompleted,
+              ),
+            ),
+          )
+          .whenComplete(navigation.dispose);
 
   if (!isDesktopLayout(navigator.context)) return push();
 
   final ready = Completer<StartPlanData>();
   final controller = StreamController<StartPlanData>();
-  final subscription = watchStartPlanData(db, plan.id).listen(
-    (data) {
-      if (!ready.isCompleted) {
-        ready.complete(data);
-      } else {
-        controller.add(data);
-      }
-    },
-    onError: (Object error, StackTrace stack) {
-      if (!ready.isCompleted) {
-        ready.completeError(error, stack);
-      } else {
-        controller.addError(error, stack);
-      }
-    },
-    onDone: () {
-      if (!ready.isCompleted) {
-        ready.completeError(StateError('Workout data unavailable'));
-      }
-      unawaited(controller.close());
-    },
-  );
+  final subscription =
+      watchStartPlanData(db, plan.id, resumeCompleted: resumeCompleted).listen(
+        (data) {
+          if (!ready.isCompleted) {
+            ready.complete(data);
+          } else {
+            controller.add(data);
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!ready.isCompleted) {
+            ready.completeError(error, stack);
+          } else {
+            controller.addError(error, stack);
+          }
+        },
+        onDone: () {
+          if (!ready.isCompleted) {
+            ready.completeError(StateError('Workout data unavailable'));
+          }
+          unawaited(controller.close());
+        },
+      );
   controller.onCancel = subscription.cancel;
   try {
     StartPlanData data;
@@ -92,17 +105,32 @@ Future<void> openStartPlan(
   }
 }
 
+class StartPlanNavigation extends ChangeNotifier {
+  StartPlanNavigation(this.exerciseId);
+
+  int? exerciseId;
+
+  void openExercise(int id) {
+    exerciseId = id;
+    notifyListeners();
+  }
+}
+
 class StartPlanPage extends StatefulWidget {
   final Plan plan;
   final List<PlanExerciseEntry>? initial;
   final StartPlanData? initialData;
   final Stream<StartPlanData>? initialStream;
+  final StartPlanNavigation? navigation;
+  final bool resumeCompleted;
   const StartPlanPage({
     super.key,
     required this.plan,
     this.initial,
     this.initialData,
     this.initialStream,
+    this.navigation,
+    this.resumeCompleted = false,
   });
 
   @override
@@ -111,21 +139,17 @@ class StartPlanPage extends StatefulWidget {
 
 class _StartPlanPageState extends State<StartPlanPage>
     with WidgetsBindingObserver {
-  final _notes = TextEditingController(text: "");
-  final _repsFocus = FocusNode();
-  final _weightFocus = FocusNode();
-  final _minutesFocus = FocusNode();
-  final _secondsFocus = FocusNode();
-  final _distanceFocus = FocusNode();
-  final _inclineFocus = FocusNode();
-  final _notesFocus = FocusNode();
-  final _input = WorkoutInput(session: true);
-  final _key = GlobalKey<FormState>();
+  final _overviewForm = _WorkoutForm();
+  final _overviewDraft = _WorkoutDraft();
+  final _exerciseForms = <int, _WorkoutForm>{};
+  final _exerciseDrafts = <int, _WorkoutDraft>{};
 
   int? _selectedExerciseId;
+  int? _requestedExerciseId;
+  StartPlanData? _currentData;
+  bool _showExercise = false;
   bool _saving = false;
   DateTime? _lastSavedAt;
-  String _unit = 'kg';
   late Stream<StartPlanData> _stream;
 
   int _selectedIndex(List<PlanExerciseEntry> exercises) {
@@ -163,20 +187,25 @@ class _StartPlanPageState extends State<StartPlanPage>
 
         final selected = _selectedIndex(exercises);
         final exercise = exercises.elementAtOrNull(selected)?.exercise;
-        final cardio = exercise?.kind == 'cardio';
-        Future<void> save() => _save(data, selected);
-
         final desktop = isDesktopLayout(context);
+        final swipe = context.select<Setting, bool>((s) => s.swipeWorkoutView);
+        final usePager = swipe && exercises.isNotEmpty;
+        final mobilePager = usePager && !desktop;
+        final defaultSets = context.select<Setting, int>((s) => s.maxSets);
+        final showingExercise = swipe && _showExercise && exercise != null;
+        final overviewDraft = swipe && exercise != null
+            ? _exerciseDraft(exercise, data?.defaults)
+            : _overviewDraft;
+        Future<void> save() =>
+            _save(data, selected, overviewDraft, _overviewForm);
 
-        Future<void> editPlan() async {
+        Future<void> editPlan() {
           final plan = data?.plan ?? widget.plan;
-          if (!context.mounted) return;
-          await Navigator.of(context).push(
+          return Navigator.of(context).push<void>(
             FlexPageRoute(
-              builder: (context) => EditPlanPage(plan: plan.toCompanion(false)),
+              builder: (_) => EditPlanPage(plan: plan.toCompanion(false)),
             ),
           );
-          if (!mounted) return;
         }
 
         final exerciseList = exercises.isEmpty
@@ -197,139 +226,273 @@ class _StartPlanPageState extends State<StartPlanPage>
                 workoutId: workout?.id,
               );
 
-        final fields = [
-          if (cardio)
-            ...cardioFields(exercise, save)
-          else
-            ...strengthFields(exercise, save),
-          unitSelector(),
-          notesField(save),
-        ];
-        final sessionSets = switch (true) {
-          _ when workout == null || exercise == null => null,
-          _ => SessionSets(
-            key: desktop ? null : const Key('start-plan-set-preview'),
+        SessionSets? sessionSets(
+          Exercise? exercise,
+          _WorkoutDraft draft, {
+          bool wrap = false,
+        }) {
+          if (workout == null || exercise == null) return null;
+          return SessionSets(
+            key: desktop || wrap ? null : const Key('start-plan-set-preview'),
             exerciseId: exercise.id,
             workoutId: workout.id,
             previous: data?.previous[exercise.id],
-            onPreviousSetTap: _fillPreviousSet,
+            onPreviousSetTap: (set) => _fillPreviousSet(draft, set),
             sets: data?.sets[exercise.id] ?? const [],
             compact: !desktop,
-          ),
-        };
+            wrap: wrap,
+          );
+        }
 
-        return Scaffold(
-          floatingActionButtonAnimator:
-              FloatingActionButtonAnimator.noAnimation,
-          resizeToAvoidBottomInset: true,
-          appBar: AppBar(
-            title: Text(_displayTitle(context, data?.plan ?? widget.plan)),
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.pop(context),
-            ),
-            actions: [
-              IconButton(
-                tooltip: context.l10n.editPlan,
-                onPressed: editPlan,
-                icon: const Icon(Icons.edit),
-              ),
-              if (desktop && exercises.isNotEmpty)
-                DesktopEditorSaveButton(
-                  onPressed: save,
-                  label: context.l10n.saveSet,
+        Widget content(Widget child, {double maxWidth = wideMaxWidth}) =>
+            ResponsiveContent(
+              maxWidth: maxWidth,
+              desktopPadding: const EdgeInsets.fromLTRB(32, 16, 32, 32),
+              mobilePadding: EdgeInsets.all(usePager ? 8 : pagePadding),
+              child: child,
+            );
+
+        final overviewSets = sessionSets(exercise, overviewDraft);
+        final overviewDock = desktop || overviewSets == null
+            ? null
+            : StartPlanCompactDock(sessionSets: overviewSets, onSave: save);
+        final desktopSave = desktop && exercises.isNotEmpty
+            ? DesktopEditorSaveButton(
+                onPressed: save,
+                label: context.l10n.saveSet,
+              )
+            : null;
+        final dockLocation = desktop
+            ? FloatingActionButtonLocation.centerFloat
+            : StartPlanDockLocation(MediaQuery.viewPaddingOf(context).bottom);
+        final overviewFields = _fields(
+          exercise,
+          overviewDraft,
+          _overviewForm,
+          save,
+          notesMaxLines: desktop ? null : 3,
+        );
+        final overview = content(
+          Form(
+            key: _overviewForm.key,
+            child: desktop
+                ? StartPlanWideLayout(
+                    title: exercise?.name ?? context.l10n.setDetails,
+                    fields: overviewFields,
+                    exerciseList: exerciseList,
+                    sessionSets: overviewSets,
+                    saveButton: usePager ? desktopSave : null,
+                  )
+                : StartPlanCompactLayout(
+                    fields: overviewFields,
+                    exerciseList: exerciseList,
+                  ),
+          ),
+        );
+
+        Widget exercisePage(int index) {
+          final entry = exercises[index];
+          final exercise = entry.exercise;
+          final draft = _exerciseDraft(exercise, data?.defaults);
+          final form = _exerciseForms.putIfAbsent(
+            exercise.id,
+            _WorkoutForm.new,
+          );
+          Future<void> save() => _save(data, index, draft, form);
+          return content(
+            Form(
+              key: form.key,
+              child: StartPlanExerciseView(
+                key: ValueKey((exercise.id, exercise.name)),
+                exercise: exercise,
+                fields: _fields(
+                  exercise,
+                  draft,
+                  form,
+                  save,
+                  notesMaxLines: null,
                 ),
-            ],
-          ),
-          body: ResponsiveContent(
-            maxWidth: wideMaxWidth,
-            desktopPadding: const EdgeInsets.fromLTRB(32, 16, 32, 32),
-            mobilePadding: const EdgeInsets.all(pagePadding),
-            child: Form(
-              key: _key,
-              child: desktop
-                  ? StartPlanWideLayout(
-                      title: exercise?.name ?? context.l10n.setDetails,
-                      fields: fields,
-                      exerciseList: exerciseList,
-                      sessionSets: sessionSets,
-                    )
-                  : StartPlanCompactLayout(
-                      fields: fields,
-                      exerciseList: exerciseList,
-                    ),
+                sessionSets: sessionSets(exercise, draft, wrap: true),
+                planned: entry.planExercise.maxSets ?? defaultSets,
+                completed: data?.sets[exercise.id]?.length ?? 0,
+                onSave: save,
+              ),
             ),
+            maxWidth: settingsMaxWidth,
+          );
+        }
+
+        return PopScope(
+          canPop: !showingExercise,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && showingExercise) _showOverview();
+          },
+          child: Scaffold(
+            floatingActionButtonAnimator:
+                FloatingActionButtonAnimator.noAnimation,
+            // Each mobile workout page handles its own keyboard inset.
+            resizeToAvoidBottomInset: !mobilePager,
+            appBar: AppBar(
+              title: Text(
+                showingExercise
+                    ? exercise.name
+                    : _displayTitle(context, data?.plan ?? widget.plan),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: showingExercise
+                    ? _showOverview
+                    : () => Navigator.pop(context),
+              ),
+              actions: [
+                if (!showingExercise)
+                  IconButton(
+                    tooltip: context.l10n.editPlan,
+                    onPressed: editPlan,
+                    icon: const Icon(Icons.edit),
+                  ),
+                if (!usePager && desktopSave != null) desktopSave,
+              ],
+            ),
+            body: usePager
+                ? StartPlanPager(
+                    key: ValueKey(showingExercise),
+                    page: showingExercise ? selected + 1 : 0,
+                    pageCount: showingExercise ? exercises.length + 1 : 2,
+                    pageBuilder: (_, page) {
+                      final body = page == 0
+                          ? overview
+                          : exercisePage(showingExercise ? page - 1 : selected);
+                      if (!mobilePager) return body;
+                      return Scaffold(
+                        primary: false,
+                        body: body,
+                        floatingActionButtonAnimator:
+                            FloatingActionButtonAnimator.noAnimation,
+                        floatingActionButtonLocation: dockLocation,
+                        floatingActionButton: page == 0 ? overviewDock : null,
+                      );
+                    },
+                    onPageChanged: (page) {
+                      if (page == 0) {
+                        _showOverview();
+                        return;
+                      }
+                      FocusScope.of(context).unfocus();
+                      setState(() {
+                        _showExercise = true;
+                        _select(
+                          exercises,
+                          data?.defaults,
+                          showingExercise ? page - 1 : selected,
+                        );
+                      });
+                    },
+                  )
+                : overview,
+            floatingActionButtonLocation: dockLocation,
+            floatingActionButton: mobilePager ? null : overviewDock,
           ),
-          floatingActionButtonLocation: desktop
-              ? FloatingActionButtonLocation.centerFloat
-              : StartPlanDockLocation(MediaQuery.viewPaddingOf(context).bottom),
-          floatingActionButton: desktop || sessionSets == null
-              ? null
-              : StartPlanCompactDock(sessionSets: sessionSets, onSave: save),
         );
       },
     );
   }
 
-  List<Widget> strengthFields(Exercise? exercise, AsyncCallback save) {
+  void _showOverview() {
+    FocusScope.of(context).unfocus();
+    setState(() => _showExercise = false);
+  }
+
+  List<Widget> _fields(
+    Exercise? exercise,
+    _WorkoutDraft draft,
+    _WorkoutForm form,
+    AsyncCallback save, {
+    required int? notesMaxLines,
+  }) => [
+    if (exercise?.kind == 'cardio')
+      ...cardioFields(exercise, draft, form, save)
+    else
+      ...strengthFields(exercise, draft, form, save),
+    WorkoutUnitField(
+      unit: draft.unit,
+      inWorkout: true,
+      onChanged: (value) => setState(() => draft.unit = value),
+    ),
+    notesField(draft, form, save, notesMaxLines),
+  ];
+
+  List<Widget> strengthFields(
+    Exercise? exercise,
+    _WorkoutDraft draft,
+    _WorkoutForm form,
+    AsyncCallback save,
+  ) {
     return [
-      _input.field(
+      draft.input.field(
         context,
         WorkoutMetric.reps,
-        focus: _repsFocus,
+        focus: form.reps,
         step: 1,
         action: TextInputAction.next,
-        onSubmitted: (_) => _focusAndSelect(_weightFocus, _input.weight),
+        onSubmitted: (_) => _focusAndSelect(form.weight, draft.input.weight),
       ),
       const SizedBox(height: 8.0),
-      _weightField(exercise, save),
+      _weightField(exercise, draft, form, save),
     ];
   }
 
-  List<Widget> cardioFields(Exercise? exercise, AsyncCallback save) {
+  List<Widget> cardioFields(
+    Exercise? exercise,
+    _WorkoutDraft draft,
+    _WorkoutForm form,
+    AsyncCallback save,
+  ) {
     final showNotes = context.read<Setting>().showNotes;
 
     return [
-      _input.durationFields(
+      draft.input.durationFields(
         context,
-        minutesFocus: _minutesFocus,
-        secondsFocus: _secondsFocus,
+        minutesFocus: form.minutes,
+        secondsFocus: form.seconds,
         onMinutesSubmitted: (_) =>
-            _focusAndSelect(_secondsFocus, _input.seconds),
+            _focusAndSelect(form.seconds, draft.input.seconds),
         onSecondsSubmitted: (_) {
-          if (isWeightUnit(_unit)) {
-            _focusAndSelect(_weightFocus, _input.weight);
+          if (isWeightUnit(draft.unit)) {
+            _focusAndSelect(form.weight, draft.input.weight);
           } else {
-            _focusAndSelect(_distanceFocus, _input.distance);
+            _focusAndSelect(form.distance, draft.input.distance);
           }
         },
       ),
       const SizedBox(height: 8.0),
       Row(
         children: [
-          if (isWeightUnit(_unit))
-            Expanded(child: _weightField(exercise, save))
+          if (isWeightUnit(draft.unit))
+            Expanded(child: _weightField(exercise, draft, form, save))
           else
             Expanded(
-              child: _input.field(
+              child: draft.input.field(
                 context,
                 WorkoutMetric.distance,
                 action: TextInputAction.next,
-                focus: _distanceFocus,
+                focus: form.distance,
                 onSubmitted: (_) =>
-                    _focusAndSelect(_inclineFocus, _input.incline),
+                    _focusAndSelect(form.incline, draft.input.incline),
               ),
             ),
           const SizedBox(width: 8.0),
           Expanded(
-            child: _input.field(
+            child: draft.input.field(
               context,
               WorkoutMetric.incline,
-              focus: _inclineFocus,
+              focus: form.incline,
               action: showNotes ? TextInputAction.next : TextInputAction.done,
               onSubmitted: (_) async {
                 if (showNotes) {
-                  _focusAndSelect(_notesFocus, _notes);
+                  _focusAndSelect(form.notes, draft.notes);
                 } else {
                   await save();
                 }
@@ -341,19 +504,24 @@ class _StartPlanPageState extends State<StartPlanPage>
     ];
   }
 
-  WorkoutNumberField _weightField(Exercise? exercise, AsyncCallback save) {
+  WorkoutNumberField _weightField(
+    Exercise? exercise,
+    _WorkoutDraft draft,
+    _WorkoutForm form,
+    AsyncCallback save,
+  ) {
     final exerciseName = exercise?.name ?? '';
     final cardio = exercise?.kind == 'cardio';
     final showNotes = context.read<Setting>().showNotes;
     final hasNextField = cardio || showNotes;
 
-    return _input.field(
+    return draft.input.field(
       context,
       WorkoutMetric.weight,
-      focus: _weightFocus,
-      label: context.l10n.weightWithUnit(_unit),
-      step: weightStep(exerciseName, _unit),
-      weightHistory: (name: exerciseName, unit: _unit),
+      focus: form.weight,
+      label: context.l10n.weightWithUnit(draft.unit),
+      step: weightStep(exerciseName, draft.unit),
+      weightHistory: (name: exerciseName, unit: draft.unit),
       suffixIcon: Selector<Setting, bool>(
         selector: (context, settings) => settings.showBodyWeight,
         builder: (context, showBodyWeight, child) => Visibility(
@@ -361,16 +529,16 @@ class _StartPlanPageState extends State<StartPlanPage>
           child: IconButton(
             tooltip: context.l10n.useBodyWeight,
             icon: const Icon(Icons.scale),
-            onPressed: useBodyWeight,
+            onPressed: () => _useBodyWeight(draft),
           ),
         ),
       ),
       action: hasNextField ? TextInputAction.next : TextInputAction.done,
       onSubmitted: (_) async {
         if (cardio) {
-          _focusAndSelect(_inclineFocus, _input.incline);
+          _focusAndSelect(form.incline, draft.input.incline);
         } else if (showNotes) {
-          _focusAndSelect(_notesFocus, _notes);
+          _focusAndSelect(form.notes, draft.notes);
         } else {
           await save();
         }
@@ -378,13 +546,12 @@ class _StartPlanPageState extends State<StartPlanPage>
     );
   }
 
-  Widget unitSelector() => WorkoutUnitField(
-    unit: _unit,
-    inWorkout: true,
-    onChanged: (value) => setState(() => _unit = value),
-  );
-
-  Widget notesField(AsyncCallback save) {
+  Widget notesField(
+    _WorkoutDraft draft,
+    _WorkoutForm form,
+    AsyncCallback save,
+    int? maxLines,
+  ) {
     return Selector<Setting, bool>(
       selector: (context, settings) => settings.showNotes,
       builder: (context, showNotes, child) => Visibility(
@@ -394,9 +561,10 @@ class _StartPlanPageState extends State<StartPlanPage>
           children: [
             const SizedBox(height: 8.0),
             TextFormField(
-              controller: _notes,
-              focusNode: _notesFocus,
-              maxLines: 3,
+              controller: draft.notes,
+              focusNode: form.notes,
+              minLines: 1,
+              maxLines: maxLines,
               textInputAction: TextInputAction.done,
               decoration: InputDecoration(labelText: context.l10n.notesLabel),
               onFieldSubmitted: (_) async => await save(),
@@ -416,8 +584,14 @@ class _StartPlanPageState extends State<StartPlanPage>
     final settings = context.read<Setting>();
     final difference = DateTime.now().difference(_lastSavedAt!);
 
-    if (_minutesFocus.context != null && settings.durationEstimation) {
-      _input.durationInput.fill(difference);
+    final form = settings.swipeWorkoutView && _showExercise
+        ? _exerciseForms[_selectedExerciseId]
+        : _overviewForm;
+    final draft = settings.swipeWorkoutView
+        ? _exerciseDrafts[_selectedExerciseId]
+        : _overviewDraft;
+    if (form?.minutes.context != null && settings.durationEstimation) {
+      draft?.input.durationInput.fill(difference);
     }
   }
 
@@ -428,19 +602,17 @@ class _StartPlanPageState extends State<StartPlanPage>
 
   @override
   void dispose() {
-    _input.dispose();
-    _notes.dispose();
-    _repsFocus.dispose();
-    _weightFocus.dispose();
-    _minutesFocus.dispose();
-    _secondsFocus.dispose();
-    _distanceFocus.dispose();
-    _inclineFocus.dispose();
-    _notesFocus.dispose();
-
+    _overviewDraft.dispose();
+    _overviewForm.dispose();
+    for (final draft in _exerciseDrafts.values) {
+      draft.dispose();
+    }
+    for (final form in _exerciseForms.values) {
+      form.dispose();
+    }
     WidgetsBinding.instance.removeObserver(this);
     dbVersion.removeListener(_reloadDatabaseStreams);
-
+    widget.navigation?.removeListener(_openNotificationExercise);
     super.dispose();
   }
 
@@ -449,26 +621,62 @@ class _StartPlanPageState extends State<StartPlanPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     dbVersion.addListener(_reloadDatabaseStreams);
+    widget.navigation?.addListener(_openNotificationExercise);
+    _requestedExerciseId = widget.navigation?.exerciseId;
     final initial = widget.initial;
-    if (initial != null && initial.isNotEmpty)
-      _unit = initial.first.exercise.displayUnit;
+    if (initial != null && initial.isNotEmpty) {
+      _overviewDraft.unit = initial.first.exercise.displayUnit;
+    }
     final data = widget.initialData;
-    if (data != null)
-      _select(data.exercises, data.defaults, _selectedIndex(data.exercises));
+    if (data != null) _updatePlanData(data);
     _stream = _watchData(widget.initialStream);
   }
 
   Stream<StartPlanData> _watchData([Stream<StartPlanData>? source]) =>
-      (source ?? watchStartPlanData(db, widget.plan.id)).map((data) {
-        if (!mounted) return data;
-        if (data.plan == null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) Navigator.of(context).maybePop();
+      (source ??
+              watchStartPlanData(
+                db,
+                widget.plan.id,
+                resumeCompleted: widget.resumeCompleted || _currentData != null,
+              ))
+          .map((data) {
+            if (!mounted) return data;
+            if (data.plan == null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) Navigator.of(context).maybePop();
+              });
+            }
+            _updatePlanData(data);
+            return data;
           });
-        }
-        _select(data.exercises, data.defaults, _selectedIndex(data.exercises));
-        return data;
-      });
+
+  void _openNotificationExercise() {
+    _requestedExerciseId = widget.navigation?.exerciseId;
+    final data = _currentData;
+    if (data != null) setState(() => _updatePlanData(data));
+  }
+
+  void _updatePlanData(StartPlanData data) {
+    if (_currentData == null && _exerciseDrafts.isNotEmpty) {
+      final settings = context.read<Setting>();
+      for (final entry in _exerciseDrafts.entries) {
+        final previous = data.defaults[entry.key];
+        if (previous != null) entry.value.fill(previous, settings);
+      }
+    }
+    _currentData = data;
+    final requested = _requestedExerciseId;
+    _requestedExerciseId = null;
+    final index = requested == null
+        ? -1
+        : data.exercises.indexWhere((entry) => entry.exercise.id == requested);
+    if (index >= 0) _showExercise = true;
+    _select(
+      data.exercises,
+      data.defaults,
+      index >= 0 ? index : _selectedIndex(data.exercises),
+    );
+  }
 
   void _reloadDatabaseStreams() {
     if (mounted) setState(() => _stream = _watchData());
@@ -483,30 +691,25 @@ class _StartPlanPageState extends State<StartPlanPage>
         .join(', ');
   }
 
-  void _fillPreviousSet(ExerciseSetView previous) {
+  void _fillPreviousSet(_WorkoutDraft draft, ExerciseSetView previous) {
     setState(() {
-      _unit = previous.unit;
-      _input.fill(previous);
+      draft.unit = previous.unit;
+      draft.input.fill(previous);
     });
   }
 
-  void _update(ExerciseSetView exerciseSet) {
-    final settings = context.read<Setting>();
-    _unit = exerciseSet.cardio && settings.cardioUnit != 'last-entry'
-        ? settings.cardioUnit
-        : exerciseSet.unit;
-
-    _input.fill(exerciseSet);
-    _notes.text = exerciseSet.notes ?? "";
-  }
-
-  Future<void> _save(StartPlanData? data, int selected) async {
+  Future<void> _save(
+    StartPlanData? data,
+    int selected,
+    _WorkoutDraft editor,
+    _WorkoutForm form,
+  ) async {
     if (data == null) return;
     final exercises = data.exercises;
     if (_saving) return;
     _saving = true;
     try {
-      if (!_key.currentState!.validate()) return;
+      if (form.key.currentState?.validate() != true) return;
       if (exercises.isEmpty) return;
       if (selected >= exercises.length) return;
 
@@ -517,7 +720,7 @@ class _StartPlanPageState extends State<StartPlanPage>
       final exerciseId = entry.exercise.id;
       final exercise = entry.exercise.name;
       final restMs = entry.exercise.defaultRestDurationMs;
-      final draft = _input.apply(
+      final draft = editor.input.apply(
         context,
         ExerciseSetView(
           cardio: entry.exercise.kind == 'cardio',
@@ -525,10 +728,10 @@ class _StartPlanPageState extends State<StartPlanPage>
           created: DateTime.now().toLocal(),
           image: entry.exercise.image,
           name: exercise,
-          notes: _notes.text,
+          notes: editor.notes.text,
           planId: widget.plan.id,
           restMs: restMs,
-          unit: _unit,
+          unit: editor.unit,
         ),
       );
       double? bodyWeight;
@@ -571,15 +774,6 @@ class _StartPlanPageState extends State<StartPlanPage>
 
       final count = (data.sets[exerciseId]?.length ?? 0) + 1;
 
-      if (settings.restTimers && count > warmupSets && peTimers) {
-        timerState.startRestTimer(
-          "$exercise ($count/${max ?? settings.maxSets})",
-          settings,
-          durationMs: restMs,
-          target: "plan:${widget.plan.id}",
-        );
-      }
-
       final finished =
           count == (max ?? settings.maxSets) && selected < exercises.length - 1;
 
@@ -594,11 +788,26 @@ class _StartPlanPageState extends State<StartPlanPage>
         bodyWeightKg: bodyWeightKg,
       );
       if (!mounted) return;
+      if (settings.restTimers && count > warmupSets && peTimers) {
+        final destination = finished
+            ? exercises[selected + 1].exercise.id
+            : exerciseId;
+        timerState.startRestTimer(
+          "$exercise ($count/${max ?? settings.maxSets})",
+          settings,
+          durationMs: restMs,
+          target: settings.swipeWorkoutView
+              ? 'plan:${widget.plan.id}:$destination'
+              : 'plan:${widget.plan.id}',
+        );
+      }
       _lastSavedAt = DateTime.now();
       if (_selectedExerciseId == exerciseId) {
         setState(() {
-          _update(exerciseSet);
-          if (finished) _select(exercises, data.defaults, selected + 1);
+          editor.fill(exerciseSet, settings);
+          if (finished && !settings.swipeWorkoutView) {
+            _select(exercises, data.defaults, selected + 1);
+          }
         });
       }
 
@@ -620,42 +829,96 @@ class _StartPlanPageState extends State<StartPlanPage>
   ) {
     if (exercises.isEmpty) {
       _selectedExerciseId = null;
-      _clear();
+      _overviewDraft.load(null, context.read<Setting>(), null);
       return;
     }
-    final selected = index.clamp(0, exercises.length - 1);
-    final exercise = exercises[selected].exercise;
+    final exercise = exercises[index.clamp(0, exercises.length - 1)].exercise;
     if (_selectedExerciseId == exercise.id) return;
     _selectedExerciseId = exercise.id;
-    final previous = defaults?[exercise.id];
-    if (previous != null) {
-      _update(previous);
-    } else {
-      _clear();
-      final settings = context.read<Setting>();
-      _unit =
-          exercise.kind == 'strength' && settings.strengthUnit != 'last-entry'
-          ? settings.strengthUnit
-          : exercise.displayUnit;
-    }
+    _overviewDraft.load(
+      exercise,
+      context.read<Setting>(),
+      defaults?[exercise.id],
+    );
   }
 
-  void _clear() {
-    final settings = context.read<Setting>();
-    _unit = settings.strengthUnit == 'last-entry'
-        ? 'kg'
-        : settings.strengthUnit;
-    _input.clear();
-    _notes.text = '';
-  }
+  _WorkoutDraft _exerciseDraft(
+    Exercise exercise,
+    Map<int, ExerciseSetView>? defaults,
+  ) => _exerciseDrafts.putIfAbsent(
+    exercise.id,
+    () =>
+        _WorkoutDraft()
+          ..load(exercise, context.read<Setting>(), defaults?[exercise.id]),
+  );
 
-  void useBodyWeight() async {
+  Future<void> _useBodyWeight(_WorkoutDraft draft) async {
     final weightSet = await getLatestBodyWeight(db);
     if (!mounted) return;
     if (weightSet == null) {
       showAppMessage(context.l10n.noWeightEnteredYet);
       return;
     }
-    _input.weight.text = toString(displayLoad(_unit, weightSet.weightKg));
+    draft.input.weight.text = toString(
+      displayLoad(draft.unit, weightSet.weightKg),
+    );
+  }
+}
+
+class _WorkoutDraft {
+  final input = WorkoutInput(session: true);
+  final notes = TextEditingController();
+  String unit = 'kg';
+
+  void load(Exercise? exercise, Setting settings, ExerciseSetView? previous) {
+    if (previous != null) {
+      fill(previous, settings);
+      return;
+    }
+    final strengthUnit = settings.strengthUnit;
+    final preferred = strengthUnit == 'last-entry' ? null : strengthUnit;
+    unit = exercise == null || exercise.kind == 'strength'
+        ? preferred ?? exercise?.displayUnit ?? 'kg'
+        : exercise.displayUnit;
+    input.clear();
+    notes.clear();
+  }
+
+  void fill(ExerciseSetView set, Setting settings) {
+    unit = set.cardio && settings.cardioUnit != 'last-entry'
+        ? settings.cardioUnit
+        : set.unit;
+    input.fill(set);
+    notes.text = set.notes ?? '';
+  }
+
+  void dispose() {
+    input.dispose();
+    notes.dispose();
+  }
+}
+
+class _WorkoutForm {
+  final key = GlobalKey<FormState>();
+  final reps = FocusNode();
+  final weight = FocusNode();
+  final minutes = FocusNode();
+  final seconds = FocusNode();
+  final distance = FocusNode();
+  final incline = FocusNode();
+  final notes = FocusNode();
+
+  void dispose() {
+    for (final node in [
+      reps,
+      weight,
+      minutes,
+      seconds,
+      distance,
+      incline,
+      notes,
+    ]) {
+      node.dispose();
+    }
   }
 }

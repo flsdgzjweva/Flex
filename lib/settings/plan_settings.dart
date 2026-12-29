@@ -19,6 +19,18 @@ List<SettingsSection> getPlanSettings(
   return [
     SettingsSection(
       children: [
+        ...matchingToggles(term, [
+          SettingToggle(
+            label: l10n.swipeWorkoutView,
+            description: l10n.swipeWorkoutViewDescription,
+            showDescription: true,
+            value: settings.swipeWorkoutView,
+            icon: Icons.view_carousel,
+            outlinedIcon: Icons.view_carousel_outlined,
+            update: (value) =>
+                SettingsCompanion(swipeWorkoutView: Value(value)),
+          ),
+        ]),
         if (matches([l10n.warmupSets, l10n.warmupSetsDescription]))
           SettingsFieldRow(
             icon: Icons.local_fire_department_outlined,

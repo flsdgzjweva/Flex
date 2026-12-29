@@ -26,6 +26,8 @@ class Settings extends Table {
       boolean().withDefault(const Constant(false))();
   BoolColumn get peekGraph => boolean().withDefault(const Constant(false))();
   TextColumn get planTrailing => text()();
+  BoolColumn get swipeWorkoutView =>
+      boolean().withDefault(const Constant(false))();
   BoolColumn get restTimers => boolean()();
   TextColumn get shortDateFormat => text()();
   BoolColumn get showBodyWeight =>

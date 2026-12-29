@@ -160,9 +160,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return;
     }
 
-    if (!target.startsWith('plan:')) return;
-    final planId = int.tryParse(target.substring('plan:'.length));
+    final parts = target.split(':');
+    if (parts.first != 'plan' || parts.length < 2 || parts.length > 3) return;
+    final planId = int.tryParse(parts[1]);
     if (planId == null) return;
+    final exerciseId = parts.length == 3 ? int.tryParse(parts[2]) : null;
     final plan =
         await (db.plans.select()..where((row) => row.id.equals(planId)))
             .getSingleOrNull();
@@ -180,12 +182,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
       final plansPage = _plansPageKey.currentState;
       if (plansPage != null) {
-        await plansPage.openPlanFromNotification(plan);
+        await plansPage.openPlanFromNotification(plan, exerciseId: exerciseId);
         return;
       }
     }
 
-    await openStartPlan(navigator, plan);
+    await openStartPlan(
+      navigator,
+      plan,
+      exerciseId: exerciseId,
+      resumeCompleted: true,
+    );
   }
 
   @override

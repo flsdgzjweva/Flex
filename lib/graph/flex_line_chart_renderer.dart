@@ -242,11 +242,6 @@ class FlexLineChartRenderer extends ChartRenderer
       );
     }
 
-    if (line.useRightAxis) {
-      _drawDashedLine(canvas, drawn, line.color);
-      return;
-    }
-
     if (fill && fillChartArea) {
       final fillPath = Path.from(path)
         ..lineTo(points.last.dx, bounds.bottom)

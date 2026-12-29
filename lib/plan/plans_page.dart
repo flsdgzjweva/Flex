@@ -43,14 +43,27 @@ class PlansPageState extends State<PlansPage>
   bool get wantKeepAlive => true;
 
   /// Opens [plan] unless that workout is already the active Plans route.
-  Future<void> openPlanFromNotification(Plan plan) async {
+  Future<void> openPlanFromNotification(Plan plan, {int? exerciseId}) async {
     final navigator = navKey.currentState;
     if (navigator == null) return;
 
     final routeName = 'start-plan:${plan.id}';
-    if (_routeObserver.currentRouteName == routeName) return;
+    final route = _routeObserver.routeNamed(routeName);
+    if (route != null) {
+      navigator.popUntil((candidate) => candidate == route);
+      final navigation = route.settings.arguments;
+      if (exerciseId != null && navigation is StartPlanNavigation) {
+        navigation.openExercise(exerciseId);
+      }
+      return;
+    }
 
-    await openStartPlan(navigator, plan);
+    await openStartPlan(
+      navigator,
+      plan,
+      exerciseId: exerciseId,
+      resumeCompleted: true,
+    );
   }
 
   @override

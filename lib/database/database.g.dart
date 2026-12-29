@@ -2803,6 +2803,21 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _swipeWorkoutViewMeta = const VerificationMeta(
+    'swipeWorkoutView',
+  );
+  @override
+  late final GeneratedColumn<bool> swipeWorkoutView = GeneratedColumn<bool>(
+    'swipe_workout_view',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("swipe_workout_view" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _restTimersMeta = const VerificationMeta(
     'restTimers',
   );
@@ -3211,6 +3226,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     notificationPermissionRequested,
     peekGraph,
     planTrailing,
+    swipeWorkoutView,
     restTimers,
     shortDateFormat,
     showBodyWeight,
@@ -3433,6 +3449,15 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
       );
     } else if (isInserting) {
       context.missing(_planTrailingMeta);
+    }
+    if (data.containsKey('swipe_workout_view')) {
+      context.handle(
+        _swipeWorkoutViewMeta,
+        swipeWorkoutView.isAcceptableOrUnknown(
+          data['swipe_workout_view']!,
+          _swipeWorkoutViewMeta,
+        ),
+      );
     }
     if (data.containsKey('rest_timers')) {
       context.handle(
@@ -3774,6 +3799,10 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.string,
         data['${effectivePrefix}plan_trailing'],
       )!,
+      swipeWorkoutView: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}swipe_workout_view'],
+      )!,
       restTimers: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}rest_timers'],
@@ -3921,6 +3950,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   final bool notificationPermissionRequested;
   final bool peekGraph;
   final String planTrailing;
+  final bool swipeWorkoutView;
   final bool restTimers;
   final String shortDateFormat;
   final bool showBodyWeight;
@@ -3972,6 +4002,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     required this.notificationPermissionRequested,
     required this.peekGraph,
     required this.planTrailing,
+    required this.swipeWorkoutView,
     required this.restTimers,
     required this.shortDateFormat,
     required this.showBodyWeight,
@@ -4036,6 +4067,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     );
     map['peek_graph'] = Variable<bool>(peekGraph);
     map['plan_trailing'] = Variable<String>(planTrailing);
+    map['swipe_workout_view'] = Variable<bool>(swipeWorkoutView);
     map['rest_timers'] = Variable<bool>(restTimers);
     map['short_date_format'] = Variable<String>(shortDateFormat);
     map['show_body_weight'] = Variable<bool>(showBodyWeight);
@@ -4103,6 +4135,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       notificationPermissionRequested: Value(notificationPermissionRequested),
       peekGraph: Value(peekGraph),
       planTrailing: Value(planTrailing),
+      swipeWorkoutView: Value(swipeWorkoutView),
       restTimers: Value(restTimers),
       shortDateFormat: Value(shortDateFormat),
       showBodyWeight: Value(showBodyWeight),
@@ -4170,6 +4203,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       ),
       peekGraph: serializer.fromJson<bool>(json['peekGraph']),
       planTrailing: serializer.fromJson<String>(json['planTrailing']),
+      swipeWorkoutView: serializer.fromJson<bool>(json['swipeWorkoutView']),
       restTimers: serializer.fromJson<bool>(json['restTimers']),
       shortDateFormat: serializer.fromJson<String>(json['shortDateFormat']),
       showBodyWeight: serializer.fromJson<bool>(json['showBodyWeight']),
@@ -4236,6 +4270,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       ),
       'peekGraph': serializer.toJson<bool>(peekGraph),
       'planTrailing': serializer.toJson<String>(planTrailing),
+      'swipeWorkoutView': serializer.toJson<bool>(swipeWorkoutView),
       'restTimers': serializer.toJson<bool>(restTimers),
       'shortDateFormat': serializer.toJson<String>(shortDateFormat),
       'showBodyWeight': serializer.toJson<bool>(showBodyWeight),
@@ -4292,6 +4327,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     bool? notificationPermissionRequested,
     bool? peekGraph,
     String? planTrailing,
+    bool? swipeWorkoutView,
     bool? restTimers,
     String? shortDateFormat,
     bool? showBodyWeight,
@@ -4349,6 +4385,7 @@ class Setting extends DataClass implements Insertable<Setting> {
         notificationPermissionRequested ?? this.notificationPermissionRequested,
     peekGraph: peekGraph ?? this.peekGraph,
     planTrailing: planTrailing ?? this.planTrailing,
+    swipeWorkoutView: swipeWorkoutView ?? this.swipeWorkoutView,
     restTimers: restTimers ?? this.restTimers,
     shortDateFormat: shortDateFormat ?? this.shortDateFormat,
     showBodyWeight: showBodyWeight ?? this.showBodyWeight,
@@ -4440,6 +4477,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       planTrailing: data.planTrailing.present
           ? data.planTrailing.value
           : this.planTrailing,
+      swipeWorkoutView: data.swipeWorkoutView.present
+          ? data.swipeWorkoutView.value
+          : this.swipeWorkoutView,
       restTimers: data.restTimers.present
           ? data.restTimers.value
           : this.restTimers,
@@ -4544,6 +4584,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           )
           ..write('peekGraph: $peekGraph, ')
           ..write('planTrailing: $planTrailing, ')
+          ..write('swipeWorkoutView: $swipeWorkoutView, ')
           ..write('restTimers: $restTimers, ')
           ..write('shortDateFormat: $shortDateFormat, ')
           ..write('showBodyWeight: $showBodyWeight, ')
@@ -4600,6 +4641,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     notificationPermissionRequested,
     peekGraph,
     planTrailing,
+    swipeWorkoutView,
     restTimers,
     shortDateFormat,
     showBodyWeight,
@@ -4656,6 +4698,7 @@ class Setting extends DataClass implements Insertable<Setting> {
               this.notificationPermissionRequested &&
           other.peekGraph == this.peekGraph &&
           other.planTrailing == this.planTrailing &&
+          other.swipeWorkoutView == this.swipeWorkoutView &&
           other.restTimers == this.restTimers &&
           other.shortDateFormat == this.shortDateFormat &&
           other.showBodyWeight == this.showBodyWeight &&
@@ -4709,6 +4752,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<bool> notificationPermissionRequested;
   final Value<bool> peekGraph;
   final Value<String> planTrailing;
+  final Value<bool> swipeWorkoutView;
   final Value<bool> restTimers;
   final Value<String> shortDateFormat;
   final Value<bool> showBodyWeight;
@@ -4760,6 +4804,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.notificationPermissionRequested = const Value.absent(),
     this.peekGraph = const Value.absent(),
     this.planTrailing = const Value.absent(),
+    this.swipeWorkoutView = const Value.absent(),
     this.restTimers = const Value.absent(),
     this.shortDateFormat = const Value.absent(),
     this.showBodyWeight = const Value.absent(),
@@ -4812,6 +4857,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.notificationPermissionRequested = const Value.absent(),
     this.peekGraph = const Value.absent(),
     required String planTrailing,
+    this.swipeWorkoutView = const Value.absent(),
     required bool restTimers,
     required String shortDateFormat,
     this.showBodyWeight = const Value.absent(),
@@ -4879,6 +4925,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Expression<bool>? notificationPermissionRequested,
     Expression<bool>? peekGraph,
     Expression<String>? planTrailing,
+    Expression<bool>? swipeWorkoutView,
     Expression<bool>? restTimers,
     Expression<String>? shortDateFormat,
     Expression<bool>? showBodyWeight,
@@ -4934,6 +4981,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
         'notification_permission_requested': notificationPermissionRequested,
       if (peekGraph != null) 'peek_graph': peekGraph,
       if (planTrailing != null) 'plan_trailing': planTrailing,
+      if (swipeWorkoutView != null) 'swipe_workout_view': swipeWorkoutView,
       if (restTimers != null) 'rest_timers': restTimers,
       if (shortDateFormat != null) 'short_date_format': shortDateFormat,
       if (showBodyWeight != null) 'show_body_weight': showBodyWeight,
@@ -4994,6 +5042,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Value<bool>? notificationPermissionRequested,
     Value<bool>? peekGraph,
     Value<String>? planTrailing,
+    Value<bool>? swipeWorkoutView,
     Value<bool>? restTimers,
     Value<String>? shortDateFormat,
     Value<bool>? showBodyWeight,
@@ -5049,6 +5098,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           this.notificationPermissionRequested,
       peekGraph: peekGraph ?? this.peekGraph,
       planTrailing: planTrailing ?? this.planTrailing,
+      swipeWorkoutView: swipeWorkoutView ?? this.swipeWorkoutView,
       restTimers: restTimers ?? this.restTimers,
       shortDateFormat: shortDateFormat ?? this.shortDateFormat,
       showBodyWeight: showBodyWeight ?? this.showBodyWeight,
@@ -5151,6 +5201,9 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     }
     if (planTrailing.present) {
       map['plan_trailing'] = Variable<String>(planTrailing.value);
+    }
+    if (swipeWorkoutView.present) {
+      map['swipe_workout_view'] = Variable<bool>(swipeWorkoutView.value);
     }
     if (restTimers.present) {
       map['rest_timers'] = Variable<bool>(restTimers.value);
@@ -5270,6 +5323,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           )
           ..write('peekGraph: $peekGraph, ')
           ..write('planTrailing: $planTrailing, ')
+          ..write('swipeWorkoutView: $swipeWorkoutView, ')
           ..write('restTimers: $restTimers, ')
           ..write('shortDateFormat: $shortDateFormat, ')
           ..write('showBodyWeight: $showBodyWeight, ')
@@ -8285,6 +8339,7 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<bool> notificationPermissionRequested,
       Value<bool> peekGraph,
       required String planTrailing,
+      Value<bool> swipeWorkoutView,
       required bool restTimers,
       required String shortDateFormat,
       Value<bool> showBodyWeight,
@@ -8338,6 +8393,7 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<bool> notificationPermissionRequested,
       Value<bool> peekGraph,
       Value<String> planTrailing,
+      Value<bool> swipeWorkoutView,
       Value<bool> restTimers,
       Value<String> shortDateFormat,
       Value<bool> showBodyWeight,
@@ -8480,6 +8536,11 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<String> get planTrailing => $composableBuilder(
     column: $table.planTrailing,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get swipeWorkoutView => $composableBuilder(
+    column: $table.swipeWorkoutView,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8744,6 +8805,11 @@ class $$SettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get swipeWorkoutView => $composableBuilder(
+    column: $table.swipeWorkoutView,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get restTimers => $composableBuilder(
     column: $table.restTimers,
     builder: (column) => ColumnOrderings(column),
@@ -8999,6 +9065,11 @@ class $$SettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get swipeWorkoutView => $composableBuilder(
+    column: $table.swipeWorkoutView,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get restTimers => $composableBuilder(
     column: $table.restTimers,
     builder: (column) => column,
@@ -9183,6 +9254,7 @@ class $$SettingsTableTableManager
                     const Value.absent(),
                 Value<bool> peekGraph = const Value.absent(),
                 Value<String> planTrailing = const Value.absent(),
+                Value<bool> swipeWorkoutView = const Value.absent(),
                 Value<bool> restTimers = const Value.absent(),
                 Value<String> shortDateFormat = const Value.absent(),
                 Value<bool> showBodyWeight = const Value.absent(),
@@ -9235,6 +9307,7 @@ class $$SettingsTableTableManager
                     notificationPermissionRequested,
                 peekGraph: peekGraph,
                 planTrailing: planTrailing,
+                swipeWorkoutView: swipeWorkoutView,
                 restTimers: restTimers,
                 shortDateFormat: shortDateFormat,
                 showBodyWeight: showBodyWeight,
@@ -9289,6 +9362,7 @@ class $$SettingsTableTableManager
                     const Value.absent(),
                 Value<bool> peekGraph = const Value.absent(),
                 required String planTrailing,
+                Value<bool> swipeWorkoutView = const Value.absent(),
                 required bool restTimers,
                 required String shortDateFormat,
                 Value<bool> showBodyWeight = const Value.absent(),
@@ -9341,6 +9415,7 @@ class $$SettingsTableTableManager
                     notificationPermissionRequested,
                 peekGraph: peekGraph,
                 planTrailing: planTrailing,
+                swipeWorkoutView: swipeWorkoutView,
                 restTimers: restTimers,
                 shortDateFormat: shortDateFormat,
                 showBodyWeight: showBodyWeight,

@@ -350,6 +350,46 @@ List<GraphData> _exercisePoints(
     },
 ];
 
+typedef WorkoutStrengthPoint = ({
+  DateTime date,
+  double volume,
+  double oneRepMax,
+});
+
+Stream<List<WorkoutStrengthPoint>> watchWorkoutStrengthProgress({
+  required String name,
+  required String target,
+  required Period period,
+  required int limit,
+}) => _exerciseSeriesQuery(name: name, cardio: false, start: null, end: null)
+    .watch()
+    .asyncMap((sets) async {
+      final minutes = await db.getWorkoutDayStartMinutes();
+      final groups = _groupPeriods(
+        sets,
+        (set) => set.created,
+        period,
+        limit,
+        minutes,
+      );
+      return [
+        for (final group in groups)
+          (
+            date: _periodStart(group.first.created, period, minutes),
+            volume: _strengthBucket(
+              group,
+              metric: StrengthMetric.volume,
+              target: target,
+            ).value,
+            oneRepMax: _strengthBucket(
+              group,
+              metric: StrengthMetric.oneRepMax,
+              target: target,
+            ).value,
+          ),
+      ];
+    });
+
 Future<List<StrengthData>> getStrengthData({
   required String target,
   required String name,

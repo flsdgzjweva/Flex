@@ -50,6 +50,23 @@ void main() {
     }
   });
 
+  test('upgrades the earlier Flex Personal v74 settings layout', () async {
+    final schema = await verifier.schemaAt(74);
+    schema.rawDatabase.execute(
+      'ALTER TABLE settings DROP COLUMN navigation_animations',
+    );
+    schema.rawDatabase.execute(
+      'ALTER TABLE settings ADD COLUMN swipe_workout_view INTEGER NOT NULL '
+      'DEFAULT 0 CHECK (swipe_workout_view IN (0, 1))',
+    );
+    final db = AppDatabase(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, db.schemaVersion);
+    } finally {
+      await db.close();
+    }
+  });
+
   for (final version in [63, 64]) {
     test('v$version upgrade repairs pre-existing indexes', () async {
       final schema = await verifier.schemaAt(version);

@@ -28,8 +28,14 @@ Stream<StartPlanData> watchStartPlanData(
   AppDatabase database,
   int planId, {
   DateTime? now,
+  bool resumeCompleted = false,
 }) async* {
-  final workout = await resumeOrStartWorkout(database, planId, now: now);
+  final workout = await resumeOrStartWorkout(
+    database,
+    planId,
+    now: now,
+    resumeCompleted: resumeCompleted,
+  );
   const minutes = '(SELECT workout_day_start_minutes FROM settings LIMIT 1)';
   String boundary(String day) =>
       "CAST(strftime('%s', $day, printf('+%d minutes', $minutes), 'utc') AS INTEGER)";
