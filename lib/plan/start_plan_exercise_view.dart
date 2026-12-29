@@ -280,7 +280,7 @@ class _StartPlanExerciseViewState extends State<StartPlanExerciseView> {
                   );
                   final color = index < 0
                       ? defaultColor
-                      : graphCategoryColor(context, index, categories.length);
+                      : graphCategoryColor(context, index, categories);
                   return _chart(context, rows, color);
                 },
               );

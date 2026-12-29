@@ -1,6 +1,77 @@
 import 'package:flex/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
+const presetPickerColors = [
+  Colors.deepPurple,
+  Color(0xFF2B7A78),
+  Color(0xFF1976D2),
+  Color(0xFF388E3C),
+  Color(0xFFD32F2F),
+  Color(0xFFF57C00),
+  Color(0xFF7B1FA2),
+  Color(0xFF0097A7),
+  Color(0xFF5D4037),
+  Color(0xFF455A64),
+];
+
+String _hexLabel(Color color) =>
+    '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+class ColorSwatchButton extends StatelessWidget {
+  const ColorSwatchButton({
+    super.key,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    this.custom = false,
+  });
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool custom;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = custom ? context.l10n.customColor : _hexLabel(color);
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? colors.onSurface : colors.outlineVariant,
+                width: selected ? 3 : 1,
+              ),
+            ),
+            child: selected || custom
+                ? Icon(
+                    custom ? Icons.colorize_rounded : Icons.check_rounded,
+                    size: 19,
+                    color: color.computeLuminance() > 0.45
+                        ? Colors.black
+                        : Colors.white,
+                  )
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 Future<Color?> showThemeColorPicker(BuildContext context, Color initialColor) =>
     showDialog<Color>(
       context: context,
@@ -21,14 +92,13 @@ class _ThemeColorPickerDialogState extends State<ThemeColorPickerDialog> {
   late final TextEditingController _hexController;
   bool _validHex = true;
 
-  static String _toHex(Color color) =>
-      '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-
   @override
   void initState() {
     super.initState();
     _hsv = HSVColor.fromColor(widget.initialColor);
-    _hexController = TextEditingController(text: _toHex(widget.initialColor));
+    _hexController = TextEditingController(
+      text: _hexLabel(widget.initialColor),
+    );
   }
 
   @override
@@ -41,7 +111,7 @@ class _ThemeColorPickerDialogState extends State<ThemeColorPickerDialog> {
     setState(() {
       _hsv = value;
       _validHex = true;
-      final hex = _toHex(value.toColor());
+      final hex = _hexLabel(value.toColor());
       _hexController.value = TextEditingValue(
         text: hex,
         selection: TextSelection.collapsed(offset: hex.length),

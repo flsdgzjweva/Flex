@@ -876,7 +876,7 @@ Stream<List<GraphData>> watchExerciseGraphData({
         ),
       );
 
-Stream<({List<StrengthData> data, List<String> categories})> watchGlobalData({
+Stream<({List<StrengthData> data, List<Category> categories})> watchGlobalData({
   required AppDatabase database,
   required String target,
   required StrengthMetric metric,
@@ -906,9 +906,7 @@ Stream<({List<StrengthData> data, List<String> categories})> watchGlobalData({
           end: end,
           limit: limit,
         );
-        final categories = await graphCategories(
-          database,
-        ).map((row) => row.name).get();
+        final categories = await graphCategories(database).get();
         return (data: data, categories: categories);
       }),
     );

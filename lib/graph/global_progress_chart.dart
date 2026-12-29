@@ -1,4 +1,5 @@
 import 'package:flex/constants.dart';
+import 'package:flex/database/database.dart';
 import 'package:flex/graph/flex_line_chart.dart';
 import 'package:flex/graph/strength_data.dart';
 import 'package:flex/l10n/l10n.dart';
@@ -9,7 +10,7 @@ const globalProgressUnit = 'kg';
 const globalProgressLimit = 100;
 typedef GlobalProgressData = ({
   List<StrengthData> data,
-  List<String> categories,
+  List<Category> categories,
 });
 
 StrengthMetric strengthMetricFor(String name, {required bool showBodyWeight}) {
@@ -22,9 +23,19 @@ StrengthMetric strengthMetricFor(String name, {required bool showBodyWeight}) {
       : metric;
 }
 
-Color graphCategoryColor(BuildContext context, int index, int count) {
+Color graphCategoryColor(
+  BuildContext context,
+  int index,
+  List<Category> categories,
+) {
+  if (categories[index].colorArgb case final argb?) return Color(argb);
   final lightness = Theme.of(context).brightness == Brightness.dark ? 0.7 : 0.5;
-  return HSLColor.fromAHSL(1, index * 360 / count, 0.65, lightness).toColor();
+  return HSLColor.fromAHSL(
+    1,
+    index * 360 / categories.length,
+    0.65,
+    lightness,
+  ).toColor();
 }
 
 FlexGroupedLineChart globalProgressChart(
@@ -41,10 +52,10 @@ FlexGroupedLineChart globalProgressChart(
   final categories = progress.categories;
   final series = [
     for (var i = 0; i < categories.length; i++)
-      if (grouped[categories[i]] case final rows?)
+      if (grouped[categories[i].name] case final rows?)
         FlexLineChartSeries(
-          name: categories[i],
-          color: graphCategoryColor(context, i, categories.length),
+          name: categories[i].name,
+          color: graphCategoryColor(context, i, categories),
           points: [
             for (final row in rows)
               FlexLineChartPoint(

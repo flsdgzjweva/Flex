@@ -149,10 +149,14 @@ void main() {
     };
   }
 
-  Map<String, List<Map<String, Object?>>> afterSettingsUpgrade(
+  Map<String, List<Map<String, Object?>>> afterSchemaUpgrade(
     Map<String, List<Map<String, Object?>>> before,
   ) => {
     ...before,
+    'categories': [
+      for (final category in before['categories']!)
+        {...category, 'color_argb': null},
+    ],
     'settings': [
       for (final setting in before['settings']!)
         {
@@ -266,13 +270,13 @@ Future<void> main(List<String> args) async {
       await legacy.close();
 
       final database = openPersistent();
-      expect(await snapshot(database), afterSettingsUpgrade(expected));
+      expect(await snapshot(database), afterSchemaUpgrade(expected));
       await expectHealthy(database);
       expect(await image.readAsBytes(), [1, 2, 3, 4]);
       await database.close();
 
       final reopened = openPersistent();
-      expect(await snapshot(reopened), afterSettingsUpgrade(expected));
+      expect(await snapshot(reopened), afterSchemaUpgrade(expected));
       await expectHealthy(reopened);
       final source = sqlite.sqlite3.open(
         legacyFile.path,
@@ -290,7 +294,7 @@ Future<void> main(List<String> args) async {
     'v64 storage migration also performs the intervening schema upgrades',
     () async {
       final legacy = await seedLegacy(version: 64);
-      final expected = await snapshot(legacy);
+      final expected = afterSchemaUpgrade(await snapshot(legacy));
       await legacy.close();
 
       final database = openPersistent();
@@ -313,7 +317,7 @@ Future<void> main(List<String> args) async {
       expect(await File('${legacyFile.path}-wal').length(), greaterThan(0));
 
       final database = openPersistent();
-      expect(await snapshot(database), afterSettingsUpgrade(expected));
+      expect(await snapshot(database), afterSchemaUpgrade(expected));
       await expectHealthy(database);
       expect(await snapshot(legacy), expected);
     },

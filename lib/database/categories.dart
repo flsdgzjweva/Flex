@@ -5,10 +5,11 @@ import 'package:flex/main.dart';
 
 export 'package:flex/database/category_summary.dart';
 
-/// Stores the reusable category names available for workout entries.
+/// Stores the reusable categories available for workout entries.
 class Categories extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text().unique()();
+  IntColumn get colorArgb => integer().nullable()();
 }
 
 Future<void> createCategory(String name, {AppDatabase? database}) async {
@@ -55,16 +56,23 @@ Future<void> renameCategory(Category category, String name) {
       .write(CategoriesCompanion(name: Value(trimmedName)));
 }
 
+Future<void> setCategoryColor(int id, int? colorArgb) async {
+  await (db.categories.update()..where((entry) => entry.id.equals(id))).write(
+    CategoriesCompanion(colorArgb: Value(colorArgb)),
+  );
+}
+
 /// Watches all categories together with their workout-entry usage counts.
 Stream<List<CategorySummary>> watchCategorySummaries() {
   return db
       .customSelect(
         '''
-          SELECT categories.id, categories.name, COUNT(exercises.id) AS usage_count
+          SELECT categories.id, categories.name, categories.color_argb,
+            COUNT(exercises.id) AS usage_count
           FROM categories
           LEFT JOIN exercises ON exercises.category_id = categories.id
             AND exercises.archived = 0
-          GROUP BY categories.id, categories.name
+          GROUP BY categories.id, categories.name, categories.color_argb
           ORDER BY categories.name COLLATE NOCASE
         ''',
         readsFrom: {db.categories, db.exercises},
@@ -77,6 +85,7 @@ Stream<List<CategorySummary>> watchCategorySummaries() {
                 category: Category(
                   id: row.read<int>('id'),
                   name: row.read<String>('name'),
+                  colorArgb: row.readNullable<int>('color_argb'),
                 ),
                 usageCount: row.read<int>('usage_count'),
               ),

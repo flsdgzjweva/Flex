@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flex/measurement_units.dart';
 import 'package:flex/database/database.dart';
+import 'package:flex/database/categories.dart';
 import 'package:flex/database/exercise_analytics.dart';
 import 'package:flex/graph/flex_line_chart_interaction.dart';
 import 'package:flex/graph/global_progress_chart.dart';
@@ -171,13 +172,29 @@ void main() {
       final categoryColor = graphCategoryColor(
         tester.element(chartFinder),
         categoryIndex,
-        categories.length,
+        categories,
       );
       expect(series.first.color, categoryColor);
       final shade = HSLColor.fromColor(categoryColor);
       expect(
         series.last.color,
         shade.withLightness(shade.lightness * 0.62).toColor(),
+      );
+      const customColor = Color(0xFF5C9CE6);
+      await setCategoryColor(
+        categories[categoryIndex].id,
+        customColor.toARGB32(),
+      );
+      await tester.pumpAndSettle();
+      final recolored = tester
+          .widget<FlexLineChartInteraction>(chartFinder)
+          .renderer
+          .series;
+      final customShade = HSLColor.fromColor(customColor);
+      expect(recolored.first.color, customColor);
+      expect(
+        recolored.last.color,
+        customShade.withLightness(customShade.lightness * 0.62).toColor(),
       );
       expect(find.byIcon(Icons.navigate_before), findsNothing);
       expect(find.byIcon(Icons.navigate_next), findsNothing);

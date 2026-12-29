@@ -5,9 +5,10 @@ import 'package:flex/database/database.dart';
 import 'package:flex/error_state.dart';
 import 'package:flex/l10n/l10n.dart';
 import 'package:flex/responsive.dart';
+import 'package:flex/settings/theme_color_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Lets people create, rename, merge, and remove workout categories.
+/// Lets people create, style, rename, merge, and remove workout categories.
 class CategoryManagementPage extends StatelessWidget {
   const CategoryManagementPage({super.key});
 
@@ -62,6 +63,10 @@ class CategoryManagementPage extends StatelessWidget {
                 Builder(
                   builder: (context) {
                     return ListTile(
+                      leading: switch (summary.category.colorArgb) {
+                        final argb? => Icon(Icons.circle, color: Color(argb)),
+                        null => null,
+                      },
                       title: Text(summary.category.name),
                       subtitle: Text(
                         l10n.categoryUsageCount(summary.usageCount),
@@ -70,6 +75,12 @@ class CategoryManagementPage extends StatelessWidget {
                         _ when isDesktopLayout(context) => Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              tooltip: l10n.changeCategoryColor,
+                              icon: const Icon(Icons.palette_outlined),
+                              onPressed: () =>
+                                  _showColorPicker(context, summary.category),
+                            ),
                             IconButton(
                               tooltip: l10n.renameCategory,
                               icon: const Icon(Icons.edit_outlined),
@@ -103,6 +114,10 @@ class CategoryManagementPage extends StatelessWidget {
                               context,
                               category: summary.category,
                             ),
+                            _CategoryAction.changeColor => _showColorPicker(
+                              context,
+                              summary.category,
+                            ),
                             _CategoryAction.merge => _showMergeDialog(
                               context,
                               source: summary.category,
@@ -117,6 +132,10 @@ class CategoryManagementPage extends StatelessWidget {
                             PopupMenuItem(
                               value: _CategoryAction.rename,
                               child: Text(l10n.renameCategory),
+                            ),
+                            PopupMenuItem(
+                              value: _CategoryAction.changeColor,
+                              child: Text(l10n.changeCategoryColor),
                             ),
                             PopupMenuItem(
                               value: _CategoryAction.merge,
@@ -137,6 +156,62 @@ class CategoryManagementPage extends StatelessWidget {
         },
       ),
     );
+  }
+
+  Future<void> _showColorPicker(BuildContext context, Category category) async {
+    final l10n = context.l10n;
+    final initialColor = switch (category.colorArgb) {
+      final argb? => Color(argb),
+      null => Theme.of(context).colorScheme.primary,
+    };
+    final selection = await showDialog<({int? argb})>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.changeCategoryColor),
+        scrollable: true,
+        content: SizedBox(
+          width: 300,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final color in presetPickerColors)
+                ColorSwatchButton(
+                  key: ValueKey('category-color-${color.toARGB32()}'),
+                  color: color,
+                  selected: category.colorArgb == color.toARGB32(),
+                  onTap: () =>
+                      Navigator.pop(dialogContext, (argb: color.toARGB32())),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(l10n.actionCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, (argb: null)),
+            child: Text(l10n.automaticCategoryColor),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final custom = await showThemeColorPicker(
+                dialogContext,
+                initialColor,
+              );
+              if (custom == null || !dialogContext.mounted) return;
+              Navigator.pop(dialogContext, (argb: custom.toARGB32()));
+            },
+            child: Text(l10n.customColor),
+          ),
+        ],
+      ),
+    );
+    if (selection != null) {
+      await setCategoryColor(category.id, selection.argb);
+    }
   }
 
   Future<void> _showCategoryEditor(
@@ -235,4 +310,4 @@ class CategoryManagementPage extends StatelessWidget {
   }
 }
 
-enum _CategoryAction { rename, merge, delete }
+enum _CategoryAction { rename, changeColor, merge, delete }

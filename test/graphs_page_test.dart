@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flex/app_search.dart';
 import 'package:flex/bottom_nav.dart';
 import 'package:flex/constants.dart';
+import 'package:flex/database/categories.dart';
 import 'package:flex/database/database.dart';
 import 'package:flex/database/exercise_catalog.dart';
 import 'package:flex/database/body_weight_repository.dart';
@@ -203,6 +204,19 @@ void main() {
         'Back': [248, 256],
         'Chest': [105, 110],
       });
+      final back =
+          await (harness.database.categories.select()
+                ..where((category) => category.name.equals('Back')))
+              .getSingle();
+      const backColor = Color(0xFF5C9CE6);
+      await setCategoryColor(back.id, backColor.toARGB32());
+      await tester.pumpAndSettle();
+      Color displayedBackColor() => tester
+          .widget<FlexGroupedLineChart>(chart)
+          .series
+          .firstWhere((line) => line.name == 'Back')
+          .color;
+      expect(displayedBackColor(), backColor);
       await tester.tap(find.text('Global progress'));
       await tester.pumpAndSettle();
       expect(
@@ -214,6 +228,7 @@ void main() {
         StrengthMetric.volume,
       );
       expect(series(), preview);
+      expect(displayedBackColor(), backColor);
     },
   );
 

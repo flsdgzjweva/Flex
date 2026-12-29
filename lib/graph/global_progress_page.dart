@@ -89,7 +89,7 @@ class _GlobalProgressPageState extends GraphFilterState<GlobalProgressPage> {
   Widget _buildProgress(
     BuildContext context,
     List<StrengthData> data,
-    List<String> categories,
+    List<Category> categories,
     bool hasError,
   ) {
     final settings = context.watch<Setting>();

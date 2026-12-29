@@ -1,4 +1,8 @@
 {
+  "changeCategoryColor": "Change color",
+  "@changeCategoryColor": {"description": "Action that opens the color picker for a workout category."},
+  "automaticCategoryColor": "Automatic color",
+  "@automaticCategoryColor": {"description": "Action that resets a workout category to the chart palette's automatic color."},
   "swipeWorkoutView": "Swipe workout view",
   "@swipeWorkoutView": {"description": "Label for the optional exercise-by-exercise plan view."},
   "swipeWorkoutViewDescription": "Swipe through exercises to see their sets, graphs, and history.",
